@@ -1,0 +1,15 @@
+name = "polars"
+display = "Polars CLI"
+url = "https://pola.rs"
+version = "polars --version"
+multithreaded = true
+
+[single]
+env = { POLARS_MAX_THREADS = "1" }
+
+# --format csv: the default (preview) only computes what a 10-row preview needs.
+[tasks]
+t00_one = 'polars --format csv -c "SELECT 1 AS one"'
+t01_count = "polars --format csv -c \"SELECT count(*) AS n FROM '{{data}}'\""
+t05_filter_num = "polars --format csv -c \"SELECT * FROM '{{data}}' WHERE v_float > 50 AND v_int < 10\""
+t13_groupby_low = "polars --format csv -c \"SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM '{{data}}' GROUP BY category\""

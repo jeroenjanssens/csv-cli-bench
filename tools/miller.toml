@@ -1,0 +1,16 @@
+name = "miller"
+display = "Miller (mlr)"
+url = "https://miller.readthedocs.io"
+version = "mlr --version"
+# Miller 6 is written in Go and runs its reader, processing and writer
+# concurrently, so it uses more than one core.
+multithreaded = true
+
+[single]
+env = { GOMAXPROCS = "1" }
+
+[tasks]
+t00_one = "mlr -n put 'end { print 1 }'"
+t01_count = "mlr --icsv --ocsv count {{data}}"
+t05_filter_num = "mlr --icsv --ocsv filter '$v_float > 50 && $v_int < 10' {{data}}"
+t13_groupby_low = "mlr --icsv --ocsv stats1 -a count,sum,mean -f v_int,v_float -g category then cut -o -f category,v_int_count,v_int_sum,v_float_mean {{data}}"

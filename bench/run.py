@@ -1,0 +1,294 @@
+"""Run the benchmark: validate every cell, then time the valid ones with hyperfine.
+
+A *cell* is one (tool, task, size, thread mode). For each cell:
+
+1. **Validate**: run the command once (with the timeout), compare its output
+   with the reference. Status: ok, wrong, error, timeout, oom, unsupported,
+   or skipped (the same cell failed or was projected over the timeout at a
+   smaller size).
+2. **Time**: hyperfine runs valid cells. The number of runs follows from how
+   long validation took. Cells are shuffled and the whole schedule repeats
+   for several rounds, so drift spreads over all tools.
+
+hyperfine does all timing. This script only schedules, validates and records.
+Results go to results/<host>/<timestamp>/.
+
+Usage: python -m bench.run --sizes 100 1000 [--tools duckdb polars] [--tasks t01_count]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import platform
+import random
+import shlex
+import subprocess
+import sys
+import tempfile
+import time
+import tomllib
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+
+from bench.compare import check_scalar_one, compare, parse_csv
+from bench.reference import reference
+
+ROOT = Path(__file__).resolve().parent.parent
+MODES = ("multi", "single")
+
+
+@dataclass
+class Cell:
+    tool: str
+    task: str
+    size: int
+    mode: str
+    command: str
+    env: dict[str, str] = field(default_factory=dict)
+    status: str = "pending"
+    detail: str = ""
+    validation_seconds: float | None = None
+    runs: list[str] = field(default_factory=list)  # hyperfine JSON files, one per round
+
+    @property
+    def id(self) -> str:
+        return f"{self.tool}__{self.task}__{self.size}__{self.mode}"
+
+
+def load_toml(path: Path) -> dict:
+    with open(path, "rb") as f:
+        return tomllib.load(f)
+
+
+def load_tools(names: list[str] | None) -> dict[str, dict]:
+    tools = {p.stem: load_toml(p) for p in sorted((ROOT / "tools").glob("*.toml"))}
+    if names:
+        missing = set(names) - set(tools)
+        if missing:
+            sys.exit(f"unknown tools: {', '.join(sorted(missing))}")
+        tools = {k: v for k, v in tools.items() if k in names}
+    return tools
+
+
+def load_tasks(names: list[str] | None) -> dict[str, dict]:
+    tasks = load_toml(ROOT / "tasks" / "tasks.toml")
+    if names:
+        missing = set(names) - set(tasks)
+        if missing:
+            sys.exit(f"unknown tasks: {', '.join(sorted(missing))}")
+        tasks = {k: v for k, v in tasks.items() if k in names}
+    return tasks
+
+
+def render(template: str, variables: dict[str, str]) -> str:
+    out = template
+    for name, value in variables.items():
+        out = out.replace("{{" + name + "}}", value)
+    if "{{" in out:
+        raise ValueError(f"unfilled placeholder in {out!r}")
+    return out
+
+
+def build_cell(tool: dict, task_id: str, size: int, mode: str, data: Path) -> Cell:
+    variables = dict(tool.get("vars", {}))
+    env: dict[str, str] = {}
+    if mode == "single":
+        variables.update(tool.get("single", {}).get("vars", {}))
+        env.update(tool.get("single", {}).get("env", {}))
+    variables["data"] = str(data)
+    template = tool.get("tasks", {}).get(task_id)
+    cell = Cell(tool=tool["name"], task=task_id, size=size, mode=mode, command="", env=env)
+    if template is None:
+        cell.status, cell.detail = "unsupported", "no implementation"
+        return cell
+    cell.command = render(template, variables)
+    return cell
+
+
+def pinned(argv: list[str], mode: str, cpu: int) -> list[str]:
+    return ["taskset", "-c", str(cpu), *argv] if mode == "single" else argv
+
+
+def validate(cell: Cell, task: dict, data: Path, refs: dict, args, cpu: int) -> None:
+    argv = pinned(shlex.split(cell.command), cell.mode, cpu)
+    env = {**os.environ, **cell.env}
+    with tempfile.TemporaryFile() as out:
+        start = time.perf_counter()
+        try:
+            proc = subprocess.run(argv, stdout=out, stderr=subprocess.PIPE, env=env, timeout=args.timeout)
+        except subprocess.TimeoutExpired:
+            cell.status, cell.detail = "timeout", f"over {args.timeout} s"
+            return
+        cell.validation_seconds = time.perf_counter() - start
+        if proc.returncode in (-9, 137):
+            cell.status, cell.detail = "oom", "killed (SIGKILL), most likely the memory limit"
+            return
+        if proc.returncode != 0:
+            cell.status = "error"
+            cell.detail = f"exit {proc.returncode}: {proc.stderr.decode(errors='replace')[-500:]}"
+            return
+        out.seek(0)
+        text = out.read().decode("utf-8", errors="replace")
+    if task.get("check") == "scalar_one":
+        problem = check_scalar_one(text)
+    else:
+        key = (cell.task, cell.size)
+        if key not in refs:
+            refs[key] = reference(cell.task, task, data)
+        problem = compare(parse_csv(text), refs[key], ordered=task.get("ordered", False))
+    if problem:
+        cell.status, cell.detail = "wrong", problem
+    else:
+        cell.status = "ok"
+
+
+def hyperfine_args(cell: Cell, args) -> list[str]:
+    d = cell.validation_seconds or 0.0
+    out = ["--style", "none", "--output", "pipe", "--metrics", "time_wall_clock,time_cpu,time_user,time_system,memory_peak_resident"]
+    if args.counters:
+        out[-1] += ",instructions,cpu_cycles"
+    if d < 1:
+        out += ["--warmup", "3", "--min-runs", str(max(10, args.min_runs)), "--max-runs", str(args.max_runs)]
+    else:
+        runs = min(args.max_runs, max(args.min_runs, math.ceil(args.cell_budget / d)))
+        out += ["--warmup", "1", "--runs", str(runs)]
+    return out
+
+
+def time_cell(cell: Cell, round_: int, outdir: Path, args, cpu: int) -> None:
+    path = outdir / "hyperfine" / cell.mode / str(cell.size) / f"{cell.tool}__{cell.task}__r{round_}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    argv = pinned(["hyperfine", *hyperfine_args(cell, args), "--export-json", str(path), cell.command], cell.mode, cpu)
+    proc = subprocess.run(argv, env={**os.environ, **cell.env}, capture_output=True, text=True)
+    if proc.returncode != 0:
+        cell.status = "error"
+        cell.detail = f"hyperfine failed in round {round_}: {proc.stderr[-500:]}"
+        return
+    cell.runs.append(str(path.relative_to(outdir)))
+
+
+def environment(tools: dict[str, dict], args) -> dict:
+    def sh(cmd: str) -> str:
+        try:
+            return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30).stdout.strip()
+        except Exception as e:  # noqa: BLE001
+            return f"error: {e}"
+
+    return {
+        "started": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "host": os.environ.get("BENCH_HOST", platform.node()),
+        "image": os.environ.get("BENCH_IMAGE", "unknown"),
+        "git": os.environ.get("BENCH_GIT", "unknown"),
+        "platform": platform.platform(),
+        "machine": platform.machine(),
+        "cpu_model": sh("lscpu | sed -n 's/^Model name: *//p' | head -n 1"),
+        "cpus": os.cpu_count(),
+        "cpus_available": len(os.sched_getaffinity(0)),
+        "memory_total": sh("sed -n 's/^MemTotal: *//p' /proc/meminfo"),
+        "cgroup_memory_max": sh("cat /sys/fs/cgroup/memory.max"),
+        "cgroup_cpu_max": sh("cat /sys/fs/cgroup/cpu.max"),
+        "scaling_governor": sh("cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null"),
+        "kernel": sh("uname -r"),
+        "hyperfine": sh("hyperfine --version"),
+        "tools": {name: sh(t["version"]) for name, t in tools.items()},
+        "data_manifest": sh("cat data/MANIFEST.sha256"),
+        "args": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()},
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--sizes", type=int, nargs="+", required=True)
+    ap.add_argument("--tools", nargs="+")
+    ap.add_argument("--tasks", nargs="+")
+    ap.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
+    ap.add_argument("--rounds", type=int, default=3)
+    ap.add_argument("--timeout", type=float, default=600, help="seconds per run (default: 600)")
+    ap.add_argument("--cell-budget", type=float, default=30, help="target seconds of timed runs per cell per round")
+    ap.add_argument("--min-runs", type=int, default=5)
+    ap.add_argument("--max-runs", type=int, default=30)
+    ap.add_argument("--cpu", type=int, default=0, help="CPU to pin single-threaded runs to")
+    ap.add_argument("--counters", action="store_true", help="also record instructions and cycles")
+    ap.add_argument("--seed", type=int, default=None, help="shuffle seed (default: random, recorded)")
+    ap.add_argument("--data", type=Path, default=ROOT / "data")
+    ap.add_argument("--out", type=Path, default=ROOT / "results")
+    args = ap.parse_args(argv)
+    if args.seed is None:
+        args.seed = random.SystemRandom().randrange(2**32)
+
+    tools = load_tools(args.tools)
+    tasks = load_tasks(args.tasks)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    host = os.environ.get("BENCH_HOST", platform.node())
+    outdir = args.out / host / stamp
+    outdir.mkdir(parents=True)
+    env = environment(tools, args)
+    (outdir / "env.json").write_text(json.dumps(env, indent=2) + "\n")
+    print(f"results: {outdir.relative_to(ROOT)}  (seed {args.seed})", file=sys.stderr)
+
+    rng = random.Random(args.seed)
+    refs: dict = {}
+    cells: list[Cell] = []
+    # Last finished cell per (tool, task, mode), for the skip rule.
+    previous: dict[tuple[str, str, str], Cell] = {}
+
+    for size in sorted(args.sizes):
+        data = args.data / f"rows_{size}.csv"
+        if not data.exists():
+            sys.exit(f"{data} is missing: run `just data {size}` first")
+        batch: list[Cell] = []
+        for mode in args.modes:
+            for tool in tools.values():
+                if mode == "single" and not tool.get("multithreaded", False):
+                    continue
+                for task_id, task in tasks.items():
+                    if not task.get("uses_data", True) and size != min(args.sizes):
+                        continue  # t00 doesn't read data: run it once, at the smallest size
+                    batch.append(build_cell(tool, task_id, size, mode, data))
+        rng.shuffle(batch)
+
+        # Validate.
+        for cell in batch:
+            task = tasks[cell.task]
+            prev = previous.get((cell.tool, cell.task, cell.mode))
+            # Skip rule. Tasks without data (t00) are never skipped.
+            if cell.status == "pending" and prev is not None and task.get("uses_data", True):
+                if prev.status not in ("ok",):
+                    cell.status, cell.detail = "skipped", f"{prev.status} at {prev.size} rows"
+                elif prev.validation_seconds and prev.validation_seconds * size / prev.size > args.timeout:
+                    cell.status = "skipped"
+                    cell.detail = f"projected over {args.timeout:.0f} s from {prev.validation_seconds:.1f} s at {prev.size} rows"
+            if cell.status == "pending":
+                validate(cell, task, data, refs, args, args.cpu)
+            mark = "✓" if cell.status == "ok" else "✗"
+            took = f"{cell.validation_seconds:.3f}s" if cell.validation_seconds is not None else ""
+            print(f"validate {mark} {cell.id:<45} {cell.status:<11} {took:>9} {cell.detail[:100]}", file=sys.stderr)
+            previous[(cell.tool, cell.task, cell.mode)] = cell
+        cells.extend(batch)
+
+        # Time.
+        valid = [c for c in batch if c.status == "ok"]
+        for round_ in range(1, args.rounds + 1):
+            rng.shuffle(valid)
+            for i, cell in enumerate(valid, 1):
+                if cell.status != "ok":
+                    continue
+                print(f"time r{round_} {i:>3}/{len(valid)} {cell.id}", file=sys.stderr)
+                time_cell(cell, round_, outdir, args, args.cpu)
+
+        with open(outdir / "cells.jsonl", "w") as f:
+            for cell in cells:
+                f.write(json.dumps(asdict(cell)) + "\n")
+
+    from bench.collect import collect
+
+    collect(outdir)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

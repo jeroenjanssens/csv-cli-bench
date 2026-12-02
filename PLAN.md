@@ -1,0 +1,428 @@
+# csv-cli-bench: plan
+
+Status: research done, nothing built yet (2026-12-02).
+Goal: a fully reproducible benchmark of command-line tools working on CSV,
+run with one command. It will be written up as a blog post plus an
+interactive results site.
+
+---
+
+## 1. Principles (what protects us from "you did it wrong")
+
+1. **Open and reproducible.** Pinned container image, deterministic data
+   generator with published checksums, raw per-run measurements committed,
+   and one command that rebuilds everything. Anyone can rerun it and get
+   comparable numbers.
+2. **Correct before fast.** Every (tool, task, size) result is checked
+   against a reference answer before its timing counts. A fast wrong answer
+   is reported as wrong and gets no time.
+3. **Same contract for every tool.** It reads the CSV file from disk at run
+   time and writes the full result as CSV with a header to stdout. It may not
+   use a prebuilt index, a persistent database, a cache, or a preview or
+   early-exit output mode.
+4. **Idiomatic, then open to tool authors.** Each implementation is the
+   documented, idiomatic way to do the task. We invite maintainers to
+   review it and send PRs before publishing, as db-benchmark and ClickBench
+   do. This is the single best defence against criticism.
+5. **Report everything, rank carefully.** Wall time, CPU time, peak memory,
+   startup overhead, thread scaling, and failures (wrong, OOM, timeout,
+   unsupported) are all reported. Rankings use geometric means of ratios,
+   not sums of seconds.
+6. **Separate the machine from the tool.** Report an I/O and parsing floor
+   ("speed of light": `cat file > /dev/null`, `wc -l`) and a startup
+   baseline so readers can see what is the tool and what is the hardware.
+
+---
+
+## 2. Tools
+
+Versions are the latest as of 2026-12-02 and get pinned in the image.
+
+### Core (asked for)
+
+| Tool | Version | Interface | Notes |
+|---|---|---|---|
+| Polars CLI (`polars`) | 0.10.0 (PyPI `polars-cli`, 2026-12-01) | SQL | Now lives in pola-rs/polars; the old pola-rs/polars-cli repo (0.9.0) is archived. **Default `--format preview` stops early, so use `--format csv`.** Flagged "unstable". |
+| DuckDB CLI | 2.0.1 | SQL | `-csv -c "…"`; set threads with `SET threads=…`. |
+| csvkit | 2.2.0 | verbs + `csvsql` | Python; will hit time and memory limits at large sizes. |
+| xsv | 0.13.0 (2018) | verbs | **Archived** (2025). Kept as a historical reference point next to its successors qsv and xan. |
+| AWK | gawk (5.3+, `--csv`), BWK "one true awk" 2nd ed. (`--csv`), mawk (fastest, not CSV-aware), GoAWK 1.32 (`--csv`) | AWK | Variants differ a lot in speed. CSV mode matters for correctness. |
+| Miller (`mlr`) | 6.23.1 | verbs/DSL | `--icsv --ocsv`. |
+| rush run | 0.3.0 (+ pinned R and packages) | R / dplyr | Reads with readr; R startup shows in the baseline. |
+| rush sql | 0.3.0 | SQL (DuckDB via R) | Interesting to compare with the DuckDB CLI directly: the R layer's overhead. |
+
+### Suggested additions
+
+| Tool | Version | Why |
+|---|---|---|
+| **qsv** | 30.0.0 | xsv's most active descendant, 90+ commands, has `sqlp` (Polars SQL). |
+| **xan** | 0.61.0 | médialab's xsv successor, very active, has an expression language. |
+| **clickhouse-local** | 26.9 | Strong SQL-on-files engine. Users will ask for it. |
+| **DataFusion CLI** | 56.0.0 | Arrow-native SQL engine, an obvious peer of Polars and DuckDB. |
+| **sqlite3** | distro/pinned | Ubiquitous. Needs a `.import` or CSV vtab, so loading counts in the time. |
+| **csvtk** | 0.39.0 | Popular Go toolkit (bioinformatics). |
+| **zsv** | 1.4.4 | C, SIMD parser, claims to be the fastest. |
+| **Nushell** | 0.117.0 | `open file.csv \| where …`, a structured-data shell. |
+| **trdsql** | 1.2.3 | SQL over CSV (Go). |
+| **sq** | 0.56.0 | SQL / jq-style over CSV. |
+| **GNU datamash** | pinned | Classic for aggregation and group-by on sorted input. |
+| **coreutils** (`head`, `cut`, `sort`, `join`, `grep`/`rg`) | pinned | The Unix baseline from DSatCLI: valid only on "clean" CSV. A great story point. |
+| VisiData batch mode (`vd -b`) | 3.5 | Not built for this, but has many users. |
+| **q** | 3.1.6 (2021) | SQL over CSV (Python + SQLite). Dormant but widely installed. |
+| **csvq** | 1.18.1 (2023) | SQL over CSV (Go). Dormant. |
+| **frawk** | 0.4.7 (2023) | AWK in Rust, CSV-aware and parallel. Unmaintained; may need building from source with a pinned Rust toolchain. |
+
+**Considered and left out** (listed in the post so nobody thinks we forgot):
+textql, dsq (both dead), tsv-utils (TSV only, unmaintained; maybe a TSV
+aside), OctoSQL, and pandas/R scripts (not CLI tools; `rush run` covers R).
+
+**Decision (2026-12-02):** every tool in both tables above is included,
+with no tiers. The time budget and skip rule in section 5 keep the slow
+ones in check.
+
+---
+
+## 3. Tasks
+
+Every task has a short ID, a precise spec (including row-order rules), and a
+reference answer. Tasks are grouped by what they stress: **startup**,
+**scan** (read everything, small output), **write** (large output), and
+**compute**.
+
+| ID | Task | Stresses | Notes |
+|---|---|---|---|
+| `t00_one` | Return the value 1 (`SELECT 1`, `BEGIN{print 1}`, `rush run 1`, …) | startup | The overhead baseline the user asked for. |
+| `t01_count` | Count rows | scan | The parse floor of each tool. Next to `cat`/`wc -l` it gives the hardware floor. |
+| `t02_head` | First 10 rows | startup + lazy | Streaming tools may stop early. That is legitimate and worth showing. |
+| `t03_select` | Two columns, all rows | write | |
+| `t04_reorder` | All columns in a new order | write | |
+| `t05_filter_num` | `v_float > 50 AND v_int < 10` | scan + type parsing | Exposes type inference cost. |
+| `t06_filter_str` | `category = 'C07'` | scan | |
+| `t07_filter_regex` | `email` matches `^[a-z]+\.[a-z]+@example\.(org\|net)$` | regex engine | |
+| `t08_derive` | New column `v_int * v_float` | compute + write | "mutate", very common. |
+| `t09_sort_num` | Sort by a float column (desc) | compute + memory | Stable-sort and NULL-ordering rules are specified. `LC_ALL=C`. |
+| `t10_sort_multi` | Sort by string asc, then int desc | compute | |
+| `t11_topn` | Top 10 by a column | compute | Sort + head; can be optimized well. |
+| `t12_agg` | Sum and mean of one column | scan | |
+| `t13_groupby_low` | Group by `category` (~20 groups): count, sum, mean | compute | |
+| `t14_groupby_high` | Group by `key` (N/10 groups): sum | memory | Hash table pressure. |
+| `t15_distinct` | Distinct values / count distinct | compute | |
+| `t16_join_small` | Inner join with a 1,000-row lookup CSV | compute | |
+| `t17_join_large` | Inner join with an N/10-row CSV | memory | |
+| `t18_na_count` | Missing values per column | scan | |
+| `t19_na_filter` | Rows where `v_na` is not missing | scan | |
+| `t20_na_fill` | Replace missing `v_na` with 0 | write | |
+| `t21_na_mean` | Mean of `v_na`, ignoring missing | scan | Tests NA semantics (an empty string is not 0). |
+
+A tool that cannot do a task idiomatically is marked **unsupported**, and
+the matrix shows that. For example, coreutils cannot compute a mean without
+awk. Pipelines of several tools are allowed only in a clearly labelled
+"Unix pipeline" entry. Per-tool implementations live in one file per tool,
+so the full command matrix doubles as a **Rosetta Stone of CSV tools**,
+which is valuable content for the post in its own right.
+
+---
+
+## 4. Data
+
+### Generator
+
+A deterministic, seeded generator (Python with Polars, run via `uv`). The
+same seed and version give byte-identical files, and `data/MANIFEST.sha256`
+is committed. We publish the generator, not 10 GB of files. It also writes
+the small lookup table for joins.
+
+Main schema (about 100 bytes per row, so 100M rows is about 10 GB):
+
+| Column | Type | Content |
+|---|---|---|
+| `id` | int | 1..N, shuffled (so sorting does real work) |
+| `key` | string | `k0000001`…, cardinality N/10 (high-cardinality group-by, join) |
+| `category` | string | `C01`…`C20`, skewed (Zipf-like) |
+| `v_int` | int | 0–99 uniform |
+| `v_float` | float | 2 decimals, 0–100 normal-ish |
+| `v_na` | float | like `v_float`, about 5% missing (empty field) |
+| `s_na` | string | about 10% missing |
+| `name` | string | first + last from fixed lists |
+| `email` | string | derived from the name, mixed domains (regex target) |
+| `date` | date | ISO 8601 |
+| `flag` | bool | `true`/`false` |
+
+**Sizes:** 100, 1k, 10k, 100k, 1M, 10M, 100M rows. I added 1k so the
+log scale is even, and it costs nothing.
+
+### Secondary datasets
+
+- **db-benchmark compatibility set.** The group-by and join data from
+  duckdblabs/db-benchmark (G1_1e7_1e2_0_0 style) at 1e7, to tie
+  results to the most cited existing benchmark.
+- **"Nasty CSV" correctness set** (small): quoted fields with commas,
+  embedded newlines and quotes, UTF-8, a BOM, CRLF line endings, a ragged
+  row. It is not timed. The output is a **correctness matrix** showing which
+  tools handle real-world CSV. AWK without `--csv`, `cut` and friends will
+  fail here, which is exactly the point.
+- Optional: one real dataset (NYC taxi trips converted to CSV) as a sanity
+  check that the synthetic data does not mislead.
+
+The main dataset is "clean" (no quoted delimiters) so naive tools can take
+part. The nasty set shows what that costs.
+
+---
+
+## 5. Measurement
+
+### Harness: hyperfine 2.0.0
+
+hyperfine 2.0 (2026-10-07) is the de facto standard and is now even better
+for this benchmark:
+
+- It measures **peak RSS memory** by default, and hardware counters
+  (instructions, cycles, cache misses) with `--metrics` when the kernel
+  exposes them.
+- It runs commands without a shell by default, so no shell-spawn noise.
+  Commands that need pipes get a wrapper script or an explicit `-S`.
+- Its JSON schema v2 has per-run measurements, so we keep raw data and do
+  our own statistics.
+- It has warmups, `--prepare`, `--min-runs`/`--max-runs`, timeouts, and
+  `--output=<file>` (output goes to a file, not a TTY, so no isatty-related
+  buffering differences).
+
+**Considered:**
+
+- **BenchExec** (cgroup-based resource limits and measurement, used by
+  SV-COMP). It is more rigorous but heavy. We get the parts we need (memory
+  limits, OOM detection) from container cgroup limits (`--memory`, swap off)
+  and hyperfine's peak-RSS measurement.
+- **poop** (Linux perf counters, dormant).
+- **multitime** (simple, old).
+
+The methodology section will say why we chose hyperfine.
+
+### Protocol
+
+- **Warm cache is primary.** Warmup runs load the file into the page
+  cache. Cold cache is a secondary pass on native Linux only
+  (`--prepare 'sync; echo 3 > /proc/sys/vm/drop_caches'`), at 1M+ rows.
+- **Runs:** at least 5 and at most 30, with a time budget per cell. Each
+  cell has a **timeout of 10 minutes**. If a tool's median at size N already
+  implies it will exceed the budget at 10N, it is marked "skipped
+  (projected > budget)", transparently.
+- **Interleaving:** the (tool, task) order is randomized and the whole
+  suite runs in **R rounds** (for example 3). Slow drift such as thermals or
+  background jobs then spreads across tools instead of hitting one.
+- **Threads:** two modes.
+  - (a) default / all cores, which is what users get.
+  - (b) **single-threaded** (`taskset -c <pcore>` plus each tool's knob:
+    `POLARS_MAX_THREADS=1`, DuckDB `SET threads=1`, `--max_threads` for
+    clickhouse, `-j 1` for qsv/xan, and so on).
+
+  This answers "Polars is only faster because of 32 threads." A thread
+  scaling sweep (1, 2, 4, 8, 16) for the multi-threaded engines on
+  `t13_groupby_low` and `t09_sort_num` at 10M rows is an optional extra.
+- **Memory:** the container has a fixed limit. OOM is recorded as OOM.
+  Swap is off, so nothing thrashes.
+- **Output:** timed runs send output through a pipe (`--output=pipe`).
+  This avoids disk-write noise and tools that take shortcuts when writing
+  to `/dev/null`. A separate validation pass captures and checks every
+  output.
+- **Timeout:** hyperfine 2.0 has no timeout. The validation run enforces
+  the 10 minutes, and its duration sets the number of timed runs.
+- **Environment metadata** is recorded with every run: CPU model,
+  microcode, governor, kernel, image digest, tool versions (`--version`
+  output), and the dataset checksum.
+
+### Validation
+
+Each output is normalized and compared to the reference answer, which comes
+from DuckDB and is cross-checked with Polars. Normalizing means: parse as
+CSV, sort rows when the task leaves order undefined, compare floats with a
+relative tolerance of 1e-9, and treat an empty string and NA as one
+consistent value. Results that fail are reported as ✗, not timed.
+
+### Statistics and presentation of numbers
+
+- **Per cell:** median, with a bootstrap 95% CI (or IQR), min, CPU time
+  (user+sys), and peak RSS.
+- **Derived:** time relative to the fastest tool per cell, and "time minus
+  that tool's `t00_one` startup".
+- **Overall ranking:** geometric mean of relative times per size class,
+  ClickBench-style, with a stated penalty for missing cells, plus the
+  number of tasks each tool solved correctly.
+- **Throughput** (MB/s) for the scan tasks at 100M rows.
+
+---
+
+## 6. Hardware and environment
+
+**Beast** (checked over SSH):
+
+- Intel i9-14900K: 8 P-cores and 16 E-cores, 32 threads. This is a hybrid
+  CPU.
+- 64 GB RAM, but **WSL2 currently gets only 31 GB** (the default is half).
+- NVMe 4 TB.
+- Ubuntu 26.04 in WSL2.
+- Containers: rootless podman 5.7 with the docker CLI.
+
+**Problems with benchmarking in WSL2 that a careful reader will raise:**
+
+1. **Hybrid cores.** Windows decides whether a vCPU runs on a P-core or an
+   E-core, so single-thread timings jump between about 6 GHz and 4.4 GHz
+   cores, and pinning in Linux does not control that.
+2. **Windows background activity** and power plans.
+3. **The disk** is a virtual ext4 disk (`.vhdx`) with host caching
+   underneath, so dropping the cache is not really cold.
+4. **Hardware counters** may not be exposed.
+
+**Recommendation:**
+
+- **Develop and smoke-test** on the Mac and in WSL2.
+- **Do the published run on Beast booted into native Linux**: a second
+  install or a USB/NVMe Ubuntu 26.04, with the performance governor, the
+  same container image, and P-cores used for pinning (`taskset` to the
+  P-core CPU IDs, found with `lscpu -e`).
+- Also check that the BIOS has the current Intel microcode for the 13th/14th
+  generation instability issue. Dell BIOS 1.29 most likely does.
+- If native Linux is not an option: raise the WSL memory to about 56 GB in
+  `.wslconfig` (managed by the homelab repo, Ansible role `wsl-base` /
+  bootstrap), use the "Ultimate/High performance" power plan, pause Windows
+  Update, and document the setup as WSL2.
+
+**Second platform:** also run on the Apple Silicon Mac (arm64 image,
+without the 100M size if RAM is short). It shows whether conclusions hold
+across architectures and is cheap because the image is multi-arch.
+
+**100M rows and RAM:** a file of about 10 GB, plus tools that load
+everything (csvkit, rush run, VisiData, Nushell, sort tasks), needs more
+than 31 GB. The memory limit is a deliberate, published parameter (for
+example 24 GB), and anything over it is OOM.
+
+---
+
+## 7. Reproducibility and packaging
+
+- **One image** (`Dockerfile`), multi-arch (amd64 and arm64), pinned base
+  `ubuntu:26.04@sha256:…`.
+  - Every tool is installed from its **official release artifact**,
+    pinned by version and **sha256**.
+  - Prefer glibc builds over musl builds. musl's allocator can make Rust
+    tools noticeably slower, a classic benchmark mistake.
+  - Python tools via `uv` with a lockfile (`csvkit`, `polars-cli`,
+    `visidata`).
+  - R and packages for rush pinned with a P3M snapshot date (via `ir`).
+  - The image is published to GHCR, and **the digest is cited in the
+    post**.
+- **Run inside the container:**
+  - hyperfine runs inside the container, so container start-up is never
+    timed.
+  - Data is a bind mount, not the overlay filesystem.
+  - `--network none`, plus `--memory`/`--memory-swap` limits.
+  - On native Linux the container's CPU overhead is negligible. Say so and
+    cite it.
+- **One command:** `just all` (or `make all`) does build, then generate,
+  then validate, then bench, then report. Each step is also available
+  alone (`just bench --tools duckdb,polars --sizes 1e6`) for development
+  and for maintainers checking their own tool. `just quick` runs sizes up
+  to 100k in a few minutes as a CI smoke test.
+- **Layout:**
+  ```
+  docker/Dockerfile, versions.lock        # tools + checksums
+  datagen/                                # generator, manifest
+  tasks/tasks.toml                        # task specs and reference queries
+  tools/<tool>.toml                       # per tool: version cmd, thread knobs, one command per task
+  bench/                                  # Python (uv) orchestrator → hyperfine → results/raw/*.json
+  validate/                               # normalization and comparison
+  results/<host>/<timestamp>/             # raw JSON + env metadata (committed)
+  report/                                 # Quarto blog post + interactive site
+  justfile
+  ```
+- **Orchestrator:** a small Python script run with `uv`. It reads the tool
+  and task definitions, builds the hyperfine invocation for each cell, runs
+  the rounds in randomized order, and writes everything to Parquet for
+  analysis. hyperfine does all the timing; the orchestrator only schedules.
+- **CI (GitHub Actions)** runs `just quick` and validation on every PR, so
+  maintainer contributions are checked automatically. Timings from CI are
+  never published.
+
+---
+
+## 8. Presentation
+
+- **Blog post (Quarto):**
+  - Static figures with **plotnine**, tables with **Great Tables**.
+  - Narrative: overhead, then scaling with size, then task families, then
+    threads, then memory, then correctness on nasty CSV.
+  - Lessons, for example "for under 10k rows startup dominates, so pick by
+    ergonomics".
+- **Interactive site** (Quarto with Observable JS, plus DuckDB-WASM over the results Parquet). It lets readers:
+  - Pick tools, tasks, sizes and thread mode.
+  - See a ClickBench-style relative heat table.
+  - See log-log scaling lines (time vs rows) per tool, which is probably the
+    signature chart.
+  - See memory and time scatter plots.
+  - Click any cell to view **the exact command**, the version and the raw
+    runs.
+- **Rosetta Stone page:** every task in every tool, side by side. This is
+  probably what readers will bookmark.
+- **Methodology page:** everything in sections 1, 5, 6 and 7, plus "how to
+  reproduce" and "how to contribute a tool".
+
+---
+
+## 9. Things not asked for, but closely related
+
+1. **Correctness matrix on messy CSV** (see section 4). Speed means little
+   if the tool splits `"Smith, John"`.
+2. **Reading a file vs reading stdin.** For a DSatCLI audience the
+   question "does the tool slow down in a pipeline?" matters. Some tools
+   can't use parallel parsing or mmap on a pipe. Add a variant of 3 or 4
+   tasks with `cat file | tool`.
+3. **Thread scaling** and **single-thread fairness** (section 5).
+4. **Peak memory** as a first-class result, not an afterthought.
+5. **Startup cost vs data size crossover.** At what row count does a
+   heavyweight engine overtake awk? The baseline plus the log-log chart
+   shows this directly.
+6. **CSV vs Parquet aside.** The same SQL tasks on Parquet for the tools
+   that support it, to show how much of the time is CSV parsing.
+   Optional, one chart.
+7. **Conciseness:** characters per command per tool. A light, fun metric
+   from the Rosetta Stone.
+8. **Type inference.** Tools that sniff types (DuckDB, Polars with its
+   100-row default) vs tools that use strings. Worth a paragraph. Also a
+   nasty case: a column that is numeric until row 1M.
+9. **Maintainer review period** before publishing (open an issue or
+   discussion per tool, about 2 weeks).
+10. **Versioned reruns.** The design makes "rerun with new versions" one
+    command, so the site can be updated over time with a results history.
+
+---
+
+## 10. Milestones
+
+1. Skeleton: repo, justfile, Dockerfile with 3 tools (DuckDB, Polars CLI,
+   mlr), generator, 3 tasks, end to end at ≤100k rows on the Mac.
+2. All tasks for the core tools, validation, nasty-CSV matrix.
+3. Remaining tools, thread modes, rounds, time budget and skip logic.
+4. Beast setup (native Linux or a tuned WSL2), full run.
+5. Analysis notebooks, figures, interactive site.
+6. Maintainer review, rerun, publish the blog post and site, tag the
+   release with the image digest.
+
+## 11. Decisions made (2026-12-02)
+
+- **Platform:** WSL2 on Beast for now. An AWS instance may come later.
+  A fixed instance type such as a `.metal` instance has no hybrid cores,
+  and others can rent the same machine, which helps reproducibility.
+- **Tools:** all of them, including xsv and csvkit.
+- **Limits:** 24 GB memory and 10 minutes per cell. This fits inside
+  WSL2's 31 GB, so `.wslconfig` needs no change.
+- **Data during development:** small sizes only (≤100k rows; 1M
+  occasionally).
+- **Added back:** q, csvq and frawk. The post marks them as unmaintained.
+- **Thread modes:** both default (all cores) and single-threaded, for every
+  cell. Only the multi-threaded tools need the second run, because
+  single-threaded tools give the same number either way.
+- **Site:** Quarto with Observable JS (`{ojs}` blocks, Observable Plot,
+  DuckDB-WASM or Arquero over the results). It is part of the same Quarto
+  project as the blog post.
+
+No open decisions remain. The next step is milestone 1.

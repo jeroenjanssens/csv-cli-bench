@@ -1,0 +1,178 @@
+"""Deterministic generator for the benchmark's CSV files.
+
+The same generator version, seed and size always give byte-identical files;
+`data/MANIFEST.sha256` records their checksums. Rows are generated in chunks,
+each with its own child seed, so memory stays bounded at 100M rows.
+
+Usage: python -m datagen.generate --sizes 100 1000 --out data
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import sys
+from datetime import date
+from pathlib import Path
+
+import numpy as np
+import polars as pl
+
+GENERATOR_VERSION = 1
+SEED = 20261202
+CHUNK = 1_000_000
+
+FIRST = [
+    "ada", "alan", "anna", "bart", "carla", "daan", "edsger", "emma", "fleur",
+    "grace", "hans", "ingrid", "jan", "julia", "kees", "linus", "lotte", "mila",
+    "noor", "olaf", "pieter", "quinn", "rosa", "sanne", "tim", "ugo", "vera",
+    "willem", "xander", "yara", "zoe",
+]
+LAST = [
+    "bakker", "brouwer", "dekker", "devries", "dijkstra", "hopper", "jansen",
+    "janssens", "kernighan", "knuth", "lovelace", "meijer", "mulder", "peters",
+    "ritchie", "smit", "thompson", "torvalds", "vandam", "visser", "wirth",
+]
+DOMAINS = ["example.com", "example.org", "example.net"]
+WORDS = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel"]
+N_CATEGORIES = 20
+DATE_START = date(2000, 1, 1)
+DATE_DAYS = 9_497  # through 2025-12-31
+
+COLUMNS = [
+    "id", "key", "category", "v_int", "v_float", "v_na", "s_na",
+    "name", "email", "date", "flag",
+]
+
+
+def chunk_frame(rng: np.random.Generator, ids: np.ndarray, n_keys: int) -> pl.DataFrame:
+    n = len(ids)
+    weights = 1.0 / np.arange(1, N_CATEGORIES + 1)  # Zipf-like skew
+    category = rng.choice(N_CATEGORIES, size=n, p=weights / weights.sum()) + 1
+    first = rng.integers(0, len(FIRST), n)
+    last = rng.integers(0, len(LAST), n)
+    domain = rng.integers(0, len(DOMAINS), n)
+    # About 20% of e-mail addresses get a number, so the regex task has to work.
+    digits = np.where(rng.random(n) < 0.2, rng.integers(1, 100, n), -1)
+    v_float = np.clip(rng.normal(50, 15, n), 0, 100).round(2)
+    v_na = np.clip(rng.normal(50, 15, n), 0, 100).round(2)
+    na_mask = rng.random(n) < 0.05
+    s_na = rng.integers(0, len(WORDS), n)
+    s_na_mask = rng.random(n) < 0.10
+
+    df = pl.DataFrame(
+        {
+            "id": ids,
+            "key": rng.integers(1, n_keys + 1, n),
+            "category": category,
+            "v_int": rng.integers(0, 100, n),
+            "v_float": v_float,
+            "v_na": v_na,
+            "v_na_mask": na_mask,
+            "s_na": s_na,
+            "s_na_mask": s_na_mask,
+            "first": first,
+            "last": last,
+            "domain": domain,
+            "digits": digits,
+            "date": rng.integers(0, DATE_DAYS, n),
+            "flag": rng.random(n) < 0.5,
+        }
+    )
+    first_s = pl.col("first").replace_strict(list(range(len(FIRST))), FIRST, return_dtype=pl.String)
+    last_s = pl.col("last").replace_strict(list(range(len(LAST))), LAST, return_dtype=pl.String)
+    num = pl.when(pl.col("digits") >= 0).then(pl.col("digits").cast(pl.String)).otherwise(pl.lit(""))
+    return df.select(
+        pl.col("id"),
+        pl.format("k{}", pl.col("key").cast(pl.String).str.zfill(8)).alias("key"),
+        pl.format("C{}", pl.col("category").cast(pl.String).str.zfill(2)).alias("category"),
+        pl.col("v_int"),
+        pl.col("v_float"),
+        pl.when(pl.col("v_na_mask")).then(None).otherwise(pl.col("v_na")).alias("v_na"),
+        pl.when(pl.col("s_na_mask"))
+        .then(None)
+        .otherwise(pl.col("s_na").replace_strict(list(range(len(WORDS))), WORDS, return_dtype=pl.String))
+        .alias("s_na"),
+        pl.concat_str(first_s, pl.lit(" "), last_s).alias("name"),
+        pl.concat_str(
+            first_s, pl.lit("."), last_s, num, pl.lit("@"),
+            pl.col("domain").replace_strict(list(range(len(DOMAINS))), DOMAINS, return_dtype=pl.String),
+        ).alias("email"),
+        (pl.lit(DATE_START) + pl.duration(days=pl.col("date"))).cast(pl.Date).alias("date"),
+        pl.col("flag"),
+    )
+
+
+def generate(n: int, path: Path) -> None:
+    seq = np.random.SeedSequence([SEED, GENERATOR_VERSION, n])
+    id_seed, *chunk_seeds = seq.spawn(1 + max(1, -(-n // CHUNK)))
+    ids = np.random.Generator(np.random.PCG64(id_seed)).permutation(np.arange(1, n + 1, dtype=np.int64))
+    n_keys = max(1, n // 10)
+    tmp = path.with_suffix(".csv.tmp")
+    with open(tmp, "wb") as f:
+        for i, start in enumerate(range(0, n, CHUNK)):
+            rng = np.random.Generator(np.random.PCG64(chunk_seeds[i]))
+            df = chunk_frame(rng, ids[start : start + CHUNK], n_keys)
+            df.write_csv(f, include_header=(i == 0), float_precision=2, null_value="")
+    tmp.replace(path)
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def data_path(out: Path, n: int) -> Path:
+    return out / f"rows_{n}.csv"
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--sizes", type=int, nargs="+", required=True)
+    ap.add_argument("--out", type=Path, default=Path("data"))
+    ap.add_argument("--force", action="store_true", help="regenerate existing files")
+    args = ap.parse_args(argv)
+    args.out.mkdir(parents=True, exist_ok=True)
+    manifest_path = args.out / "MANIFEST.sha256"
+    manifest = {}
+    if manifest_path.exists():
+        for line in manifest_path.read_text().splitlines():
+            digest, name = line.split(maxsplit=1)
+            manifest[name] = digest
+    for n in sorted(args.sizes):
+        path = data_path(args.out, n)
+        if path.exists() and path.name in manifest and not args.force:
+            print(f"{path.name}: exists", file=sys.stderr)
+            continue
+        print(f"{path.name}: generating", file=sys.stderr)
+        generate(n, path)
+        manifest[path.name] = sha256(path)
+    manifest_path.write_text("".join(f"{d}  {name}\n" for name, d in sorted(manifest.items())))
+    return check(manifest, [data_path(args.out, n).name for n in args.sizes])
+
+
+EXPECTED = Path(__file__).with_name("expected.sha256")
+
+
+def check(manifest: dict[str, str], names: list[str]) -> int:
+    """Compare checksums with the committed ones in datagen/expected.sha256."""
+    expected = {}
+    if EXPECTED.exists():
+        for line in EXPECTED.read_text().splitlines():
+            digest, name = line.split(maxsplit=1)
+            expected[name] = digest
+    bad = 0
+    for name in names:
+        if name not in expected:
+            print(f"{name}: no expected checksum yet ({manifest[name]})", file=sys.stderr)
+        elif expected[name] != manifest[name]:
+            print(f"{name}: CHECKSUM MISMATCH, expected {expected[name]}, got {manifest[name]}", file=sys.stderr)
+            bad += 1
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
