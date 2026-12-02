@@ -15,6 +15,7 @@
 # reference with an independent Polars implementation.
 
 [t00_one]
+short = "Return 1"
 title = "Return the value 1"
 group = "startup"
 description = "No data. Measures the fixed cost of starting the tool."
@@ -22,6 +23,7 @@ uses_data = false
 check = "scalar_one"        # one value, 1, with or without a header line
 
 [t01_count]
+short = "Count"
 title = "Count the rows"
 group = "scan"
 description = "Number of data rows (excluding the header)."
@@ -29,6 +31,7 @@ ordered = true
 reference_sql = "SELECT count(*) AS n FROM data"
 
 [t05_filter_num]
+short = "Filter, numeric"
 title = "Filter rows with a numeric condition"
 group = "scan"
 description = "All columns of rows where v_float > 50 and v_int < 10."
@@ -36,6 +39,7 @@ ordered = false
 reference_sql = "SELECT * FROM data WHERE v_float > 50 AND v_int < 10"
 
 [t13_groupby_low]
+short = "Group by, 20 groups"
 title = "Group by a low-cardinality column"
 group = "compute"
 description = "Per category (20 groups): row count, sum of v_int, mean of v_float. Columns in that order."

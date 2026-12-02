@@ -1,0 +1,181 @@
+---
+title: "csv-cli-bench"
+subtitle: "Command-line tools for CSV files, benchmarked"
+format:
+  dashboard:
+    theme: cosmo
+    nav-buttons:
+      - icon: github
+        href: https://github.com/jeroenjanssens/csv-cli-bench
+---
+
+```{ojs}
+//| output: false
+meta = FileAttachment("data/meta.json").json()
+cellsRaw = FileAttachment("data/cells.csv").csv({typed: true})
+runsRaw = FileAttachment("data/runs.csv").csv({typed: true})
+
+label = (t) => meta.tools_label[t] || t
+tools = meta.tools_order.filter((t) => cellsRaw.some((c) => c.tool === t))
+toolLabels = tools.map(label)
+// A block, not `({...})`: Quarto dashboards fail on a parenthesized object literal cell.
+colorScale = {
+  return {domain: toolLabels, range: tools.map((t) => meta.tools_color[t]), legend: true}
+}
+metric = metrics.get(metricName)
+// `width` tracks the main area; cards in a two-card row get about half of it.
+half = Math.max(320, width / 2 - 40)
+plotStyle = { return {fontSize: "13px"} }
+blues = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac"]
+
+cells = cellsRaw.map((c) => ({...c, label: label(c.tool), task_title: meta.tasks[c.task] || c.task,
+  task_short: meta.tasks_short[c.task] || c.task,
+  wall_ms: c.wall_median * 1000, cpu_ms: c.cpu_median * 1000, rss_mib: c.rss_median / 1048576}))
+runs = runsRaw.map((r) => ({...r, label: label(r.tool), task_title: meta.tasks[r.task] || r.task,
+  wall_ms: r.time_wall_clock * 1000}))
+sizes = [...new Set(cells.filter((c) => c.status === "ok").map((c) => c.size))].sort((a, b) => a - b)
+dataTasks = Object.keys(meta.tasks).filter((t) => t !== "t00_one" && cells.some((c) => c.task === t))
+
+fmtRows = (n) => n >= 1e6 ? `${n / 1e6}M` : n >= 1e3 ? `${n / 1e3}K` : `${n}`
+fmtMs = (ms) => ms >= 1000 ? `${(ms / 1000).toPrecision(3)} s` : `${ms.toPrecision(3)} ms`
+metrics = new Map([
+  ["Wall-clock time", {key: "wall_ms", label: "Wall-clock time (ms, log)", fmt: fmtMs}],
+  ["CPU time", {key: "cpu_ms", label: "CPU time, user + system (ms, log)", fmt: fmtMs}],
+  ["Peak memory", {key: "rss_mib", label: "Peak memory (MiB, log)", fmt: (v) => `${v.toPrecision(3)} MiB`}],
+])
+```
+
+## {.sidebar}
+
+```{ojs}
+viewof mode = Inputs.radio(new Map([["Default threads", "multi"], ["One thread", "single"]]),
+  {value: "multi", label: "Threads"})
+viewof metricName = Inputs.radio([...metrics.keys()], {value: "Wall-clock time", label: "Metric"})
+viewof size = Inputs.select(sizes, {value: sizes.at(-1), label: "Rows (heat table, runs)", format: fmtRows})
+viewof detailTask = Inputs.select(dataTasks, {value: dataTasks[0], label: "Task (runs)", format: (t) => meta.tasks[t]})
+```
+
+```{ojs}
+md`---
+
+**Run** \`${meta.run}\`<br>
+**CPU** ${meta.host_cpu || meta.cpu_model} (${meta.cpus} CPUs in the container)<br>
+**Date** ${meta.started.slice(0, 10)}<br>
+**Timer** ${meta.hyperfine}
+
+${Object.entries(meta.tools).map(([t, v]) => `**${label(t)}** ${v}`).join("<br>")}
+
+One thread: pinned to one CPU with \`taskset\`, plus the tool's own thread setting.
+Every number is the median over all runs of all rounds, and only validated results are timed.`
+```
+
+# Overview
+
+## Row {height="55%"}
+
+```{ojs}
+//| title: How it scales with the number of rows
+{
+  const data = cells.filter((c) => c.mode === mode && c.status === "ok" && c.task !== "t00_one")
+  return Plot.plot({
+    width, height: 380, marginLeft: 60, marginBottom: 40, style: plotStyle,
+    fx: {label: null},
+    x: {type: "log", label: "Rows", ticks: sizes, tickFormat: fmtRows},
+    y: {type: "log", label: metric.label, grid: true},
+    color: colorScale,
+    marks: [
+      Plot.line(data, {fx: "task_title", x: "size", y: metric.key, stroke: "label", strokeWidth: 2, sort: "size"}),
+      Plot.dot(data, {fx: "task_title", x: "size", y: metric.key, fill: "label", r: 4.5, stroke: "white", strokeWidth: 2}),
+      Plot.tip(data, Plot.pointer({fx: "task_title", x: "size", y: metric.key,
+        title: (d) => `${metric.fmt(d[metric.key])}\n${d.label} · ${fmtRows(d.size)} rows\n${d.n_runs} runs`})),
+    ],
+  })
+}
+```
+
+## Row {height="45%"}
+
+```{ojs}
+//| title: Times slower than the fastest tool
+{
+  const data = cells.filter((c) => c.mode === mode && c.status === "ok" && c.size === size && c.task !== "t00_one")
+  const best = d3.rollup(data, (v) => d3.min(v, (d) => d[metric.key]), (d) => d.task)
+  const rows = data.map((d) => ({...d, ratio: d[metric.key] / best.get(d.task)}))
+  return Plot.plot({
+    width: half, height: 80 + 56 * toolLabels.length, marginLeft: 90, marginBottom: 10, marginTop: 40, style: plotStyle,
+    x: {label: null, axis: "top", domain: dataTasks.map((t) => meta.tasks_short[t])},
+    y: {label: null, domain: toolLabels},
+    color: {type: "log", range: [blues[0], blues.at(-1)], domain: [1, Math.max(4, d3.max(rows, (d) => d.ratio))]},
+    marks: [
+      Plot.cell(rows, {x: "task_short", y: "label", fill: "ratio", inset: 1, rx: 4}),
+      Plot.text(rows, {x: "task_short", y: "label", text: (d) => `${d.ratio.toFixed(1)}×`,
+        fill: (d) => d.ratio > 2.2 ? "white" : "#0b0b0b", fontSize: 13}),
+      Plot.tip(rows, Plot.pointer({x: "task_short", y: "label",
+        title: (d) => `${d.ratio.toFixed(2)}× the fastest\n${metric.fmt(d[metric.key])}\n${d.label} · ${fmtRows(d.size)} rows`})),
+    ],
+  })
+}
+```
+
+```{ojs}
+//| title: Startup overhead in ms (print the value 1, no data)
+{
+  const data = cells.filter((c) => c.task === "t00_one" && c.mode === mode && c.status === "ok")
+    .sort((a, b) => a.wall_ms - b.wall_ms)
+  return Plot.plot({
+    width: half, height: 90 + 56 * data.length, marginLeft: 90, marginRight: 70, style: plotStyle,
+    x: {label: null, grid: true},
+    y: {label: null, domain: data.map((d) => d.label)},
+    marks: [
+      Plot.barX(data, {y: "label", x: "wall_ms", fill: "#257de0", rx: 4, insetTop: 8, insetBottom: 8}),
+      Plot.text(data, {y: "label", x: "wall_ms", text: (d) => fmtMs(d.wall_ms), textAnchor: "start", dx: 6, fill: "currentColor"}),
+      Plot.ruleX([0], {stroke: "#c2c2c2"}),
+      Plot.tip(data, Plot.pointerY({y: "label", x: "wall_ms",
+        title: (d) => `${fmtMs(d.wall_ms)}\n${d.label}\n${d.command}`})),
+    ],
+  })
+}
+```
+
+# Runs
+
+## Row
+
+```{ojs}
+//| title: Every timed run, all rounds
+{
+  const data = runs.filter((r) => r.mode === mode && r.task === detailTask && r.size === size)
+  const med = cells.filter((c) => c.mode === mode && c.task === detailTask && c.size === size && c.status === "ok")
+  return Plot.plot({
+    width, height: 80 + 130 * toolLabels.length, marginLeft: 90, style: plotStyle,
+    x: {type: "log", label: "Wall-clock time per run (ms, log)", grid: true},
+    color: {...colorScale, legend: false},
+    marks: [
+      Plot.dot(data, Plot.dodgeY("middle", {fy: "label", x: "wall_ms", fill: "label", r: 2.5, stroke: "white",
+        strokeWidth: 0.5, fillOpacity: 0.85, channels: {round: "round", run: "run"},
+        tip: {format: {fill: true, fy: false, x: (v) => fmtMs(v), y: false}}})),
+      Plot.tickX(med, {fy: "label", x: "wall_ms", stroke: "#191919", strokeWidth: 2}),
+    ],
+    fy: {label: null, domain: toolLabels},
+    caption: `${meta.tasks[detailTask]}, ${fmtRows(size)} rows. Each dot is one timed run; the black tick is the median.`,
+  })
+}
+```
+
+# Commands and status
+
+## Row
+
+```{ojs}
+//| title: Every cell, its exact command and its validation status
+Inputs.table(cells.filter((c) => c.mode === mode), {
+  columns: ["label", "task_short", "size", "status", "wall_ms", "ratio_to_fastest", "rss_mib", "n_runs", "command", "detail"],
+  header: {label: "Tool", task_short: "Task", size: "Rows", status: "Status", wall_ms: "Median (ms)",
+    ratio_to_fastest: "× fastest", rss_mib: "Peak MiB", n_runs: "Runs", command: "Command", detail: "Detail"},
+  format: {wall_ms: (v) => v?.toFixed(2), ratio_to_fastest: (v) => v?.toFixed(2), rss_mib: (v) => v?.toFixed(1),
+    size: (v) => v.toLocaleString("en-US")},
+  width: {label: 100, task_short: 150, size: 80, status: 70, wall_ms: 95, ratio_to_fastest: 80, rss_mib: 80, n_runs: 50, command: 640},
+  layout: "auto",
+  rows: 30,
+})
+```

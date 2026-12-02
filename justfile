@@ -7,13 +7,14 @@ set positional-arguments
 image := env("BENCH_IMAGE", "csv-cli-bench:dev")
 memory := env("BENCH_MEMORY", "24g")
 host := env("BENCH_HOST", `hostname -s | tr '[:upper:]' '[:lower:]'`)
+host_cpu := `(sysctl -n machdep.cpu.brand_string 2>/dev/null || lscpu | sed -n 's/^Model name: *//p' | head -n 1)`
 dev_sizes := "100 1000 10000 100000"
 all_sizes := "100 1000 10000 100000 1000000 10000000 100000000"
 
 # Container run: no network, a hard memory limit without swap, the repo at /bench.
 run := "docker run --rm --init --network none --memory " + memory + " --memory-swap " + memory + \
   " --user $(id -u):$(id -g) -v " + justfile_directory() + ":/bench -w /bench" + \
-  " -e BENCH_HOST=" + host + " -e BENCH_IMAGE=$(docker image inspect --format '{{.Id}}' " + image + ")" + \
+  " -e BENCH_HOST=" + host + " -e 'BENCH_HOST_CPU=" + host_cpu + "' -e BENCH_IMAGE=$(docker image inspect --format '{{.Id}}' " + image + ")" + \
   " -e BENCH_GIT=$(git -C " + justfile_directory() + " rev-parse --short HEAD 2>/dev/null || echo none)"
 
 default:
@@ -34,6 +35,18 @@ bench *args:
 # Rebuild summary.csv and measurements.parquet for a results directory
 collect dir:
     {{run}} {{image}} python -m bench.collect "$1"
+
+# Figures (report/figures), dashboard data and the README table, from the latest run (or DIR)
+report *dir:
+    uv run --group report python -m report.figures {{dir}}
+
+# Render the interactive dashboard to report/_site/dashboard.html
+dashboard: report
+    cd report && quarto render dashboard.qmd
+
+# Serve the dashboard locally
+serve: dashboard
+    cd report/_site && python3 -m http.server 8000
 
 # A shell in the container
 shell:

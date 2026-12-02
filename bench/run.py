@@ -185,6 +185,7 @@ def environment(tools: dict[str, dict], args) -> dict:
         "git": os.environ.get("BENCH_GIT", "unknown"),
         "platform": platform.platform(),
         "machine": platform.machine(),
+        "host_cpu": os.environ.get("BENCH_HOST_CPU", ""),  # what the host says; a VM may hide it
         "cpu_model": sh("lscpu | sed -n 's/^Model name: *//p' | head -n 1"),
         "cpus": os.cpu_count(),
         "cpus_available": len(os.sched_getaffinity(0)),

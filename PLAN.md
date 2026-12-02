@@ -425,4 +425,56 @@ example 24 GB), and anything over it is OOM.
   DuckDB-WASM or Arquero over the results). It is part of the same Quarto
   project as the blog post.
 
-No open decisions remain. The next step is milestone 1.
+No open decisions remain.
+
+## 12. Progress and findings
+
+**Milestone 1, done (2026-12-02):**
+
+- Image: Ubuntu 26.04 pinned by digest; DuckDB 2.0.1, Polars CLI 0.10.0
+  and Miller 6.23.1 under test, plus hyperfine 2.0.0 and uv 0.13.7, each
+  pinned by sha256. Python 3.14.10 with `uv.lock`.
+- A deterministic generator, checked against `datagen/expected.sha256`.
+- 4 tasks (t00, t01, t05, t13), with a DuckDB reference cross-checked by
+  Polars.
+- Orchestrator, collector and justfile; `just quick` runs on the Mac
+  (colima, arm64, 4 CPUs).
+- Public repo: https://github.com/jeroenjanssens/csv-cli-bench
+
+**Report, done (2026-12-02):**
+
+- `just report`: plotnine figures in light and dark (`report/figures/`),
+  the README results table, and the dashboard data (`report/data/`).
+- `just dashboard` / `just serve`: a Quarto dashboard with Observable JS
+  (`report/dashboard.qmd`). It has three pages: overview (scaling, heat
+  table, startup), every run, and every command with its status.
+
+**Changes from the plan:**
+
+- **Output:** timed runs send output through a pipe (`--output=pipe`)
+  instead of to a file. That avoids disk-write noise and tools that take
+  shortcuts when writing to `/dev/null`. Validation captures and checks
+  every output separately.
+- **Timeout:** hyperfine 2.0 has no timeout. The validation run enforces
+  the 10 minutes, and its duration sets the number of timed runs.
+- `t01_noop_read` is now `t01_count`.
+
+**Findings:**
+
+- The static (musl) build of uv can't resolve DNS in colima's VM, so the
+  image uses the glibc build.
+- DuckDB's time is not monotonic in row count. On arm64/colima, counting
+  2,000 rows takes about 59 ms and 4,000 rows about 30 ms. It reproduces
+  with plain hyperfine, so it is not the harness. Probably the CSV
+  sniffer. Check on amd64 and report upstream if it holds.
+- Miller uses several cores (Go goroutines), so it counts as
+  multi-threaded, and `GOMAXPROCS=1` makes it single-threaded.
+- Polars CLI has a long tail with default threads. Counting 100k rows on
+  the 4-CPU VM, 33% of the runs take more than twice the median (up to
+  75 ms against 9.9 ms); with one thread, none do. Probably its thread
+  pool competing for the VM's CPUs. Check on Beast. This is why we report
+  medians and show every run.
+- Polars CLI uses about 58 MiB of memory just to print 1, and DuckDB
+  about 76 MiB; Miller uses 27 MiB.
+- Quarto dashboards can't run an OJS cell of the form `x = ({...})`. Use
+  a block (`x = { return {...} }`) instead.
