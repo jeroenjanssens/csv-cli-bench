@@ -1,0 +1,18 @@
+name = "zsv"
+display = "zsv"
+url = "https://github.com/liquidaty/zsv"
+version = "zsv version"
+multithreaded = false
+
+# Its own commands for count and select, `zsv sql` (SQLite) for the rest.
+# In `zsv sql` the first file is the table `data`.
+[tasks]
+t00_one = "zsv count {{one}}"
+t01_count = "zsv count {{data}}"
+t02_head = "zsv select -L 10 {{data}}"
+t03_select = "zsv select id email {{data}}"
+t04_reorder = "zsv select flag date email name s_na v_na v_float v_int category key id {{data}}"
+t05_filter_num = "zsv sql {{data}} 'SELECT * FROM data WHERE CAST(v_float AS REAL) > 50 AND CAST(v_int AS INTEGER) < 10'"
+t06_filter_str = "zsv sql {{data}} \"SELECT * FROM data WHERE category = 'C07'\""
+t12_agg = "zsv sql {{data}} 'SELECT sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM data'"
+t13_groupby_low = "zsv sql {{data}} 'SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM data GROUP BY category'"

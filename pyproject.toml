@@ -13,8 +13,13 @@ dependencies = [
 package = false
 
 [dependency-groups]
+dev = ["pytest"]
 # Figures and the dashboard; run on the host with `just report`.
 report = [
     "plotnine",
     "pyarrow",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

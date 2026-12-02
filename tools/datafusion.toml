@@ -1,0 +1,34 @@
+name = "datafusion"
+display = "DataFusion CLI"
+url = "https://datafusion.apache.org/user-guide/cli/"
+version = "datafusion-cli --version"
+multithreaded = true
+
+[single]
+env = { DATAFUSION_EXECUTION_TARGET_PARTITIONS = "1" }
+
+# Files are queried by path.
+
+[tasks]
+t00_one = '''datafusion-cli --quiet --format csv --command "SELECT 1 AS one"'''
+t01_count = '''datafusion-cli --quiet --format csv --command "SELECT count(*) AS n FROM '{{data}}'"'''
+t02_head = '''datafusion-cli --quiet --format csv --command "SELECT * FROM '{{data}}' LIMIT 10"'''
+t03_select = '''datafusion-cli --quiet --format csv --command "SELECT id, email FROM '{{data}}'"'''
+t04_reorder = '''datafusion-cli --quiet --format csv --command "SELECT flag, date, email, name, s_na, v_na, v_float, v_int, category, key, id FROM '{{data}}'"'''
+t05_filter_num = '''datafusion-cli --quiet --format csv --command "SELECT * FROM '{{data}}' WHERE v_float > 50 AND v_int < 10"'''
+t06_filter_str = '''datafusion-cli --quiet --format csv --command "SELECT * FROM '{{data}}' WHERE category = 'C07'"'''
+t07_filter_regex = '''datafusion-cli --quiet --format csv --command "SELECT * FROM '{{data}}' WHERE regexp_like(email, '^[a-z]+\.[a-z]+@example\.(org|net)$')"'''
+t08_derive = '''datafusion-cli --quiet --format csv --command "SELECT *, v_int * v_float AS product FROM '{{data}}'"'''
+t09_sort_num = '''datafusion-cli --quiet --format csv --command "SELECT * FROM '{{data}}' ORDER BY v_float DESC"'''
+t10_sort_multi = '''datafusion-cli --quiet --format csv --command "SELECT * FROM '{{data}}' ORDER BY category, v_int DESC"'''
+t11_topn = '''datafusion-cli --quiet --format csv --command "SELECT * FROM '{{data}}' ORDER BY id DESC LIMIT 10"'''
+t12_agg = '''datafusion-cli --quiet --format csv --command "SELECT sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM '{{data}}'"'''
+t13_groupby_low = '''datafusion-cli --quiet --format csv --command "SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM '{{data}}' GROUP BY category"'''
+t14_groupby_high = '''datafusion-cli --quiet --format csv --command "SELECT key, count(*) AS n, sum(v_int) AS sum_v_int FROM '{{data}}' GROUP BY key"'''
+t15_distinct = '''datafusion-cli --quiet --format csv --command "SELECT DISTINCT name FROM '{{data}}'"'''
+t16_join_small = '''datafusion-cli --quiet --format csv --command "SELECT d.id, d.key, l.label FROM '{{data}}' AS d JOIN '{{lookup_small}}' AS l ON d.key = l.key"'''
+t17_join_large = '''datafusion-cli --quiet --format csv --command "SELECT d.id, d.key, k.weight FROM '{{data}}' AS d JOIN '{{keys}}' AS k ON d.key = k.key"'''
+t18_na_count = '''datafusion-cli --quiet --format csv --command "SELECT count(*) - count(v_na) AS na_v_na, count(*) - count(s_na) AS na_s_na FROM '{{data}}'"'''
+t19_na_filter = '''datafusion-cli --quiet --format csv --command "SELECT * FROM '{{data}}' WHERE v_na IS NOT NULL"'''
+t20_na_fill = '''datafusion-cli --quiet --format csv --command "SELECT * REPLACE (coalesce(v_na, 0) AS v_na) FROM '{{data}}'"'''
+t21_na_mean = '''datafusion-cli --quiet --format csv --command "SELECT avg(v_na) AS mean_v_na FROM '{{data}}'"'''

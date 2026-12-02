@@ -1,0 +1,30 @@
+name = "xan"
+display = "xan"
+url = "https://github.com/medialab/xan"
+version = "xan --version"
+# Single-threaded unless run through `xan parallel`.
+multithreaded = false
+
+# xan's expression language: `==` compares numbers, `eq` strings.
+[tasks]
+t00_one = "xan count {{one}}"
+t01_count = "xan count {{data}}"
+t02_head = "xan slice -l 10 {{data}}"
+t03_select = "xan select id,email {{data}}"
+t04_reorder = "xan select flag,date,email,name,s_na,v_na,v_float,v_int,category,key,id {{data}}"
+t05_filter_num = "xan filter 'v_float > 50 && v_int < 10' {{data}}"
+t06_filter_str = "xan filter 'category eq \"C07\"' {{data}}"
+t07_filter_regex = '''xan search -r -s email '^[a-z]+\.[a-z]+@example\.(org|net)$' {{data}}'''
+t08_derive = "xan map 'v_int * v_float as product' {{data}}"
+t09_sort_num = "xan sort -s v_float -N -R {{data}}"
+t11_topn = "xan top id -l 10 {{data}}"
+t12_agg = "xan agg 'sum(v_int) as sum_v_int, mean(v_float) as mean_v_float' {{data}}"
+t13_groupby_low = "xan groupby category 'count() as n, sum(v_int) as sum_v_int, mean(v_float) as mean_v_float' {{data}}"
+t14_groupby_high = "xan groupby key 'count() as n, sum(v_int) as sum_v_int' {{data}}"
+t15_distinct = "sh -c 'xan dedup -s name {{data}} | xan select name'"
+t16_join_small = "sh -c 'xan join key {{data}} key {{lookup_small}} | xan select id,key,label'"
+t17_join_large = "sh -c 'xan join key {{data}} key {{keys}} | xan select id,key,weight'"
+t18_na_count = "xan agg 'count_empty(v_na) as na_v_na, count_empty(s_na) as na_s_na' {{data}}"
+t19_na_filter = "xan filter 'v_na ne \"\"' {{data}}"
+t20_na_fill = "xan fill -s v_na -v 0 {{data}}"
+t21_na_mean = "xan agg 'mean(v_na) as mean_v_na' {{data}}"

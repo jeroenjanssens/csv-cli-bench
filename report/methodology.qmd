@@ -1,0 +1,151 @@
+---
+title: "How csv-cli-bench measures"
+subtitle: "The methodology behind the benchmark, and how to check it yourself"
+format:
+  html:
+    toc: true
+---
+
+::: {.callout-note}
+Draft, 2026-12-02. Numbers and versions are filled in from the published run.
+:::
+
+Benchmarks of command-line tools are easy to get wrong, and the ways they go
+wrong are well known: a tool that wins because it skipped work, a timing
+that measures the disk instead of the tool, a comparison of one tool's
+default with another's best case, or a fast answer that is simply wrong.
+This page describes what we did about each of them. Everything it describes
+is in the repository, and one command reruns all of it.
+
+## The contract
+
+Every tool, for every task:
+
+- reads the CSV file from disk at run time, with no index, cache or database
+  prepared in advance;
+- writes the complete result as CSV with a header line to standard output;
+- uses no preview, truncation or early-exit mode. The Polars CLI's default
+  output format, for example, computes only what a 10-row preview needs, so
+  it runs with `--format csv`.
+
+Implementations are **idiomatic**: what the tool's documentation would have
+you write. When a tool can't do a task without help from another program,
+the task is *not supported* for that tool, rather than solved with a
+workaround. xsv has no numeric filter, and AWK has no sort, for example.
+Pipelines are allowed where they are how you would use the tool (`xsv join
+… | xsv select …`), and they run in a shell whose startup counts.
+
+Every command is in the repository and on the results site, so you can see
+exactly what was run. If you maintain one of these tools and know a better
+way, a pull request is the fastest route to a better number.
+
+## Correct before fast
+
+A result counts only if it's right. Before anything is timed, each command
+runs once and its output is compared, value by value, with a reference
+answer:
+
+- **References are computed twice.** Once in DuckDB with an explicit
+  schema, and once with an independent Polars implementation. The run stops
+  if the two disagree.
+- **Comparison is by value, not by text.** Numbers compare as numbers, with a
+  relative tolerance of 10⁻⁹. Means need five significant digits, because
+  several tools print fewer. `""`, `NA` and `NULL` all mean missing, and
+  missing is never zero.
+- **Order is checked where it matters.** For a sort, the order of the sort
+  key must match, while ties may come in any order.
+
+A wrong answer is reported as wrong and gets no time.
+
+## Data
+
+A seeded generator writes the data. The same seed, generator version and
+pinned packages give byte-identical files on every machine. The checksums
+are committed, so you can check that you are timing the same bytes as we
+did.
+
+The files have 11 columns of mixed types: integers, two-decimal floats,
+strings of low and high cardinality, free text for regular expressions,
+dates, booleans, and two columns with missing values. Sizes are 100, 1,000,
+10,000, 100,000, 1 million, 10 million and 100 million rows, about 95 bytes
+per row.
+
+This data is deliberately *clean*: no quoted delimiters, so that tools that
+don't understand CSV can still take part. A separate **messy-CSV check**
+shows what that costs. It uses small files with one real-world quirk each
+(a quoted comma, a line break inside a field, escaped quotes, every field
+quoted, CRLF line endings, a byte order mark, non-ASCII text, no final line
+break) and validates every tool on them. That check is not timed.
+
+## Timing
+
+[hyperfine](https://github.com/sharkdp/hyperfine) 2.0 times every command:
+
+- **Wall-clock and CPU time, and peak memory.** hyperfine records all three
+  for every run, and every run is kept, not just the summary.
+- **No shell, unless the command is a pipeline.** Commands are executed
+  directly.
+- **Output goes through a pipe.** It isn't written to `/dev/null`, where
+  some programs detect that nothing reads their output, and it isn't
+  written to a file, which would add disk-write noise.
+- **Warm file cache.** Warmup runs read the file into the page cache first,
+  so we measure the tools rather than the disk.
+- **Interleaved rounds.** The order of all commands is shuffled, and the
+  whole schedule repeats for several rounds. Slow drift, such as heat or a
+  background task, then spreads over all tools instead of landing on one.
+- **Limits.** Every run gets 10 minutes and 24 GB of memory, without swap.
+  Over that, the result is a timeout or out-of-memory, not a number. A tool
+  that already failed, or would exceed the limit at a smaller size, is
+  skipped at the next size, and the results say so.
+
+We report the **median**, and show every individual run on the results site
+so you can judge the spread. Rankings use the **geometric mean** of each
+tool's time relative to the fastest tool, over the tasks it solves, so one
+slow task can't dominate.
+
+### Startup and threads
+
+Two things decide many comparisons, so they are measured on their own:
+
+- **Startup.** Each tool prints the value 1 (`SELECT 1` for SQL tools), with
+  no data. At small sizes, startup *is* the result. It ranges from under a
+  millisecond for AWK to about a second for tools that start R or Python.
+- **Threads.** Multi-threaded tools also run on **one thread**. They are
+  pinned to one CPU with `taskset`, and the tool's own setting is applied
+  too (`SET threads = 1`, `POLARS_MAX_THREADS=1`, `GOMAXPROCS=1`, …). That
+  separates a fast engine from a parallel one, and shows what to expect on
+  a laptop with four cores.
+
+## Reproducibility
+
+One container image holds every tool:
+
+- **Base images** are pinned by digest.
+- **Downloads** are pinned by sha256.
+- **System packages** come from a dated Ubuntu snapshot.
+- **Python and R packages** are pinned by date.
+- **Tools without release binaries** are built from a pinned source
+  version.
+
+The image is published, and its digest is in every result. `just all`
+builds the image, generates the data, validates every command, times them,
+and draws the figures. `just validate` runs only the correctness checks, in
+a few minutes, and CI runs it on every pull request.
+
+## The machine, and its caveats
+
+The published run was made on an Intel Core i9-14900K with 64 GB of memory,
+in Ubuntu 26.04 under WSL2 on Windows 11, using rootless Podman. That
+choice has known weak spots, and we'd rather name them than have you find
+them:
+
+- **Hybrid cores.** The i9-14900K has fast P-cores and slower E-cores, and
+  under WSL2 Windows decides which a thread runs on. Single-threaded results
+  can vary more than on a dedicated Linux machine.
+- **Virtual disk.** WSL2 stores the files on a virtual disk with Windows'
+  cache underneath. That is one reason the results use a warm cache only.
+- **Background work.** Windows background tasks can't be switched off
+  completely. Interleaved rounds and medians limit their effect.
+
+A rerun on a dedicated cloud machine (without hybrid cores, and rentable by
+anyone) is planned.

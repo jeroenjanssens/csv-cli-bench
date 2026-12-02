@@ -1,0 +1,38 @@
+name = "clickhouse"
+display = "clickhouse-local"
+url = "https://clickhouse.com/docs/operations/utilities/clickhouse-local"
+version = "clickhouse local --version"
+multithreaded = true
+
+[vars]
+threads = ""
+
+[single]
+vars = { threads = "--max_threads 1 " }
+
+# Files through the file() table function, with schema inference. ClickHouse
+# reads an empty CSV field as NULL when the inferred column is Nullable.
+
+[tasks]
+t00_one = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT 1 AS one"'''
+t01_count = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT count(*) AS n FROM file('{{data}}', CSVWithNames)"'''
+t02_head = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT * FROM file('{{data}}', CSVWithNames) LIMIT 10"'''
+t03_select = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT id, email FROM file('{{data}}', CSVWithNames)"'''
+t04_reorder = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT flag, date, email, name, s_na, v_na, v_float, v_int, category, key, id FROM file('{{data}}', CSVWithNames)"'''
+t05_filter_num = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT * FROM file('{{data}}', CSVWithNames) WHERE v_float > 50 AND v_int < 10"'''
+t06_filter_str = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT * FROM file('{{data}}', CSVWithNames) WHERE category = 'C07'"'''
+t07_filter_regex = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT * FROM file('{{data}}', CSVWithNames) WHERE match(email, '^[a-z]+\.[a-z]+@example\.(org|net)$')"'''
+t08_derive = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT *, v_int * v_float AS product FROM file('{{data}}', CSVWithNames)"'''
+t09_sort_num = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT * FROM file('{{data}}', CSVWithNames) ORDER BY v_float DESC"'''
+t10_sort_multi = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT * FROM file('{{data}}', CSVWithNames) ORDER BY category, v_int DESC"'''
+t11_topn = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT * FROM file('{{data}}', CSVWithNames) ORDER BY id DESC LIMIT 10"'''
+t12_agg = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM file('{{data}}', CSVWithNames)"'''
+t13_groupby_low = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM file('{{data}}', CSVWithNames) GROUP BY category"'''
+t14_groupby_high = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT key, count(*) AS n, sum(v_int) AS sum_v_int FROM file('{{data}}', CSVWithNames) GROUP BY key"'''
+t15_distinct = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT DISTINCT name FROM file('{{data}}', CSVWithNames)"'''
+t16_join_small = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT d.id, d.key, l.label FROM file('{{data}}', CSVWithNames) AS d JOIN file('{{lookup_small}}', CSVWithNames) AS l ON d.key = l.key"'''
+t17_join_large = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT d.id, d.key, k.weight FROM file('{{data}}', CSVWithNames) AS d JOIN file('{{keys}}', CSVWithNames) AS k ON d.key = k.key"'''
+t18_na_count = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT count(*) - count(v_na) AS na_v_na, count(*) - count(s_na) AS na_s_na FROM file('{{data}}', CSVWithNames)"'''
+t19_na_filter = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT * FROM file('{{data}}', CSVWithNames) WHERE v_na IS NOT NULL"'''
+t20_na_fill = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT * REPLACE (coalesce(v_na, 0) AS v_na) FROM file('{{data}}', CSVWithNames)"'''
+t21_na_mean = '''clickhouse local {{threads}}--output-format CSVWithNames --query "SELECT avg(v_na) AS mean_v_na FROM file('{{data}}', CSVWithNames)"'''

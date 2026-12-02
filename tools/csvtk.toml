@@ -1,0 +1,35 @@
+name = "csvtk"
+display = "csvtk"
+url = "https://bioinf.shenwei.me/csvtk/"
+version = "csvtk version"
+# -j: number of CPUs (default 4).
+multithreaded = true
+
+[vars]
+j = ""
+
+[single]
+vars = { j = "-j 1 " }
+
+[tasks]
+t00_one = "csvtk {{j}}nrow {{one}}"
+t01_count = "csvtk {{j}}nrow {{data}}"
+t02_head = "csvtk {{j}}head -n 10 {{data}}"
+t03_select = "csvtk {{j}}cut -f id,email {{data}}"
+t04_reorder = "csvtk {{j}}cut -f flag,date,email,name,s_na,v_na,v_float,v_int,category,key,id {{data}}"
+t05_filter_num = "csvtk {{j}}filter2 -f '$v_float > 50 && $v_int < 10' {{data}}"
+t06_filter_str = "csvtk {{j}}grep -f category -p C07 {{data}}"
+t07_filter_regex = '''csvtk {{j}}grep -f email -r -p '^[a-z]+\.[a-z]+@example\.(org|net)$' {{data}}'''
+t08_derive = "csvtk {{j}}mutate2 -n product -e '$v_int * $v_float' {{data}}"
+t09_sort_num = "csvtk {{j}}sort -k v_float:nr {{data}}"
+t10_sort_multi = "csvtk {{j}}sort -k category -k v_int:nr {{data}}"
+t11_topn = "sh -c 'csvtk {{j}}sort -k id:nr {{data}} | csvtk {{j}}head -n 10'"
+t12_agg = "csvtk {{j}}summary -f v_int:sum,v_float:mean -w 15 {{data}}"
+t13_groupby_low = "csvtk {{j}}summary -g category -f v_int:count,v_int:sum,v_float:mean -w 15 {{data}}"
+t14_groupby_high = "csvtk {{j}}summary -g key -f v_int:count,v_int:sum {{data}}"
+t15_distinct = "sh -c 'csvtk {{j}}uniq -f name {{data}} | csvtk {{j}}cut -f name'"
+t16_join_small = "sh -c 'csvtk {{j}}join -f key {{data}} {{lookup_small}} | csvtk {{j}}cut -f id,key,label'"
+t17_join_large = "sh -c 'csvtk {{j}}join -f key {{data}} {{keys}} | csvtk {{j}}cut -f id,key,weight'"
+t19_na_filter = "csvtk {{j}}grep -f v_na -r -p . {{data}}"
+t20_na_fill = "csvtk {{j}}replace -f v_na -p '^$' -r 0 {{data}}"
+t21_na_mean = "csvtk {{j}}summary -i -f v_na:mean -w 15 {{data}}"

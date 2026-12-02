@@ -17,12 +17,17 @@ TOOL_ORDER = [
     "miller", "xsv",
     "gawk", "mawk", "bwk-awk", "goawk",
     "rush-run", "coreutils",
+    "qsv", "xan", "clickhouse", "datafusion", "sqlite3", "zsv", "csvtk",
+    "nushell", "trdsql", "q", "csvq", "frawk", "datamash",
 ]
 TOOL_LABEL = {
     "duckdb": "DuckDB", "polars": "Polars CLI", "rush-sql": "rush sql", "csvkit": "csvkit",
     "miller": "Miller", "xsv": "xsv",
     "gawk": "GNU Awk", "mawk": "mawk", "bwk-awk": "One True AWK", "goawk": "GoAWK",
     "rush-run": "rush run", "coreutils": "Unix pipeline",
+    "qsv": "qsv", "xan": "xan", "clickhouse": "clickhouse-local", "datafusion": "DataFusion CLI",
+    "sqlite3": "SQLite CLI", "zsv": "zsv", "csvtk": "csvtk", "nushell": "Nushell", "trdsql": "trdsql",
+    "q": "q", "csvq": "csvq", "frawk": "frawk", "datamash": "GNU datamash",
 }
 
 ACCENT = {"light": "#257de0", "dark": "#338ced"}

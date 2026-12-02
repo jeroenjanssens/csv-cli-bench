@@ -1,0 +1,15 @@
+name = "datamash"
+display = "GNU datamash"
+url = "https://www.gnu.org/software/datamash/"
+version = "datamash --version"
+multithreaded = false
+
+# Statistics on columns by number: 2 key, 3 category, 4 v_int, 5 v_float,
+# 6 v_na, 8 name. Reads standard input; -s sorts before grouping.
+[tasks]
+t00_one = "sh -c 'echo 1 | datamash sum 1'"
+t01_count = "sh -c 'datamash -t, --header-in count 1 < {{data}}'"
+t12_agg = "sh -c 'datamash -t, -H sum 4 mean 5 < {{data}}'"
+t13_groupby_low = "sh -c 'datamash -t, -H -s -g 3 count 3 sum 4 mean 5 < {{data}}'"
+t14_groupby_high = "sh -c 'datamash -t, -H -s -g 2 count 2 sum 4 < {{data}}'"
+t21_na_mean = "sh -c 'datamash -t, -H --narm mean 6 < {{data}}'"

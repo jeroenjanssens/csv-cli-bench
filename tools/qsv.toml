@@ -1,0 +1,36 @@
+name = "qsv"
+display = "qsv"
+url = "https://github.com/dathere/qsv"
+version = "qsv --version"
+# Several commands use all cores (sqlp through Polars, and others with an
+# index, which the contract doesn't allow).
+multithreaded = true
+
+[single]
+env = { QSV_MAX_JOBS = "1", POLARS_MAX_THREADS = "1" }
+
+# qsv's own commands where it has one; `sqlp` (Polars SQL) for the rest, as
+# its documentation suggests. Tables are named after their files.
+[tasks]
+t00_one = "qsv count {{one}}"
+t01_count = "qsv count {{data}}"
+t02_head = "qsv slice -l 10 {{data}}"
+t03_select = "qsv select id,email {{data}}"
+t04_reorder = "qsv select flag,date,email,name,s_na,v_na,v_float,v_int,category,key,id {{data}}"
+t05_filter_num = "qsv sqlp {{data}} 'SELECT * FROM {{table}} WHERE v_float > 50 AND v_int < 10'"
+t06_filter_str = "qsv search -s category '^C07$' {{data}}"
+t07_filter_regex = '''qsv search -s email '^[a-z]+\.[a-z]+@example\.(org|net)$' {{data}}'''
+t08_derive = "qsv sqlp {{data}} 'SELECT *, v_int * v_float AS product FROM {{table}}'"
+t09_sort_num = "qsv sort -s v_float -N -R {{data}}"
+t10_sort_multi = "qsv sqlp {{data}} 'SELECT * FROM {{table}} ORDER BY category, v_int DESC'"
+t11_topn = "qsv sqlp {{data}} 'SELECT * FROM {{table}} ORDER BY id DESC LIMIT 10'"
+t12_agg = "qsv sqlp {{data}} 'SELECT sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM {{table}}'"
+t13_groupby_low = "qsv sqlp {{data}} 'SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM {{table}} GROUP BY category'"
+t14_groupby_high = "qsv sqlp {{data}} 'SELECT key, count(*) AS n, sum(v_int) AS sum_v_int FROM {{table}} GROUP BY key'"
+t15_distinct = "qsv sqlp {{data}} 'SELECT DISTINCT name FROM {{table}}'"
+t16_join_small = "sh -c 'qsv join key {{data}} key {{lookup_small}} | qsv select id,key,label'"
+t17_join_large = "sh -c 'qsv join key {{data}} key {{keys}} | qsv select id,key,weight'"
+t18_na_count = "qsv sqlp {{data}} 'SELECT count(*) - count(v_na) AS na_v_na, count(*) - count(s_na) AS na_s_na FROM {{table}}'"
+t19_na_filter = "qsv search -s v_na . {{data}}"
+t20_na_fill = "qsv sqlp {{data}} 'SELECT * REPLACE (coalesce(v_na, 0) AS v_na) FROM {{table}}'"
+t21_na_mean = "qsv sqlp {{data}} 'SELECT avg(v_na) AS mean_v_na FROM {{table}}'"

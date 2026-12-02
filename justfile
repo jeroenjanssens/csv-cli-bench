@@ -55,6 +55,16 @@ dashboard: report
 serve: dashboard
     cd report/_site && python3 -m http.server 8000
 
+# Unit tests (on the host, with uv)
+test *args:
+    uv run --group dev pytest -q {{args}}
+
+# Validate every command on small data, without timing (what CI runs)
+validate:
+    just data 100 1000
+    just bench --sizes 100 1000 --rounds 0
+    just messy
+
 # A shell in the container
 shell:
     docker run --rm -it --init --network none --memory {{memory}} --memory-swap {{memory}} -v {{justfile_directory()}}:/bench -w /bench {{image}} bash

@@ -111,6 +111,7 @@ def build_cell(tool: dict, task_id: str, size: int, mode: str, data: Path) -> Ce
         env.update(tool.get("single", {}).get("env", {}))
     variables["data"] = str(data)
     variables["table"] = data.stem  # for tools that name a table after its file
+    variables["data_dir"] = str(data.parent)
     for name, path in lookups(data).items():
         variables[name] = str(path)
         variables[f"{name}_table"] = path.stem

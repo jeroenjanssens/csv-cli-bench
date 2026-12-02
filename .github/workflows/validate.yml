@@ -1,0 +1,56 @@
+# Builds the image and checks every command on small data. Nothing is timed
+# here: timings from shared CI machines are never published.
+name: validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --group dev pytest -q
+
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: extractions/setup-just@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          tags: csv-cli-bench:dev
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Validate every tool on every task
+        run: just validate
+        env:
+          BENCH_HOST: ci
+          BENCH_MEMORY: 6g
+      - name: Fail on wrong answers or errors
+        run: |
+          python3 - <<'PY'
+          import json, glob, sys
+          bad = []
+          for f in glob.glob("results/ci/*Z/cells.jsonl"):
+              for line in open(f):
+                  c = json.loads(line)
+                  if c["status"] not in ("ok", "unsupported"):
+                      bad.append(f'{c["tool"]} {c["task"]} {c["size"]}: {c["status"]} {c["detail"][:200]}')
+          print("\n".join(bad) or "every supported cell is correct")
+          sys.exit(1 if bad else 0)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validation
+          path: results/ci/
