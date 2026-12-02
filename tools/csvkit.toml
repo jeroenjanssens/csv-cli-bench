@@ -1,0 +1,32 @@
+name = "csvkit"
+display = "csvkit"
+url = "https://csvkit.readthedocs.io"
+version = "csvcut --version"
+multithreaded = false
+
+# Verbs where csvkit has one (csvcut, csvgrep, csvsort, csvstat), csvsql
+# (SQLite, tables named after their files) for the rest. Every command infers
+# column types, as it does by default.
+[tasks]
+t00_one = "csvsql --query 'SELECT 1 AS one'"
+t01_count = "csvstat --count {{data}}"
+t02_head = "csvsql --query 'SELECT * FROM {{table}} LIMIT 10' {{data}}"
+t03_select = "csvcut -c id,email {{data}}"
+t04_reorder = "csvcut -c flag,date,email,name,s_na,v_na,v_float,v_int,category,key,id {{data}}"
+t05_filter_num = "csvsql --query 'SELECT * FROM {{table}} WHERE v_float > 50 AND v_int < 10' {{data}}"
+t06_filter_str = "csvgrep -c category -r '^C07$' {{data}}"
+t07_filter_regex = '''csvgrep -c email -r '^[a-z]+\.[a-z]+@example\.(org|net)$' {{data}}'''
+t08_derive = "csvsql --query 'SELECT *, v_int * v_float AS product FROM {{table}}' {{data}}"
+t09_sort_num = "csvsort -c v_float -r {{data}}"
+t10_sort_multi = "csvsql --query 'SELECT * FROM {{table}} ORDER BY category, v_int DESC' {{data}}"
+t11_topn = "csvsql --query 'SELECT * FROM {{table}} ORDER BY id DESC LIMIT 10' {{data}}"
+t12_agg = "csvsql --query 'SELECT sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM {{table}}' {{data}}"
+t13_groupby_low = "csvsql --query 'SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM {{table}} GROUP BY category' {{data}}"
+t14_groupby_high = "csvsql --query 'SELECT key, count(*) AS n, sum(v_int) AS sum_v_int FROM {{table}} GROUP BY key' {{data}}"
+t15_distinct = "csvsql --query 'SELECT DISTINCT name FROM {{table}}' {{data}}"
+t16_join_small = "csvsql --query 'SELECT d.id, d.key, l.label FROM {{table}} AS d JOIN lookup_small AS l ON d.key = l.key' {{data}} {{lookup_small}}"
+t17_join_large = "csvsql --query 'SELECT d.id, d.key, k.weight FROM {{table}} AS d JOIN {{keys_table}} AS k ON d.key = k.key' {{data}} {{keys}}"
+t18_na_count = "csvsql --query 'SELECT count(*) - count(v_na) AS na_v_na, count(*) - count(s_na) AS na_s_na FROM {{table}}' {{data}}"
+t19_na_filter = "csvgrep -c v_na -r . {{data}}"
+t20_na_fill = "csvsql --query 'SELECT id, key, category, v_int, v_float, coalesce(v_na, 0) AS v_na, s_na, name, email, date, flag FROM {{table}}' {{data}}"
+t21_na_mean = "csvsql --query 'SELECT avg(v_na) AS mean_v_na FROM {{table}}' {{data}}"

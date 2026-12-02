@@ -10,6 +10,12 @@ while IFS="$(printf '\t')" read -r name version _ sha binary url; do
   file="$work/$(basename "$url")"
   curl -fsSL --retry 3 -o "$file" "$url"
   echo "$sha  $file" | sha256sum -c --quiet -
+  if [ "$binary" = "@file" ]; then  # keep the download as it is (a .deb, say)
+    install -m 0644 "$file" "$bindir/$(basename "$url")"
+    echo "$name $version -> $bindir/$(basename "$url")"
+    rm -rf "$work"
+    continue
+  fi
   mkdir "$work/x"
   case "$file" in
     *.tar.gz) tar -xzf "$file" -C "$work/x" ;;

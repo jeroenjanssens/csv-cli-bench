@@ -117,6 +117,32 @@ def generate(n: int, path: Path) -> None:
     tmp.replace(path)
 
 
+def generate_lookups(n: int, out: Path) -> list[Path]:
+    """Join targets, without randomness.
+
+    lookup_small.csv: 1,000 keys (k00000001-k00001000) with a label; the same for every size.
+    keys_<n>.csv:     every even key of rows_<n>.csv (half of them) with a weight.
+    """
+    one = out / "one.csv"  # for t00 in tools that can't print 1 without reading a file
+    if not one.exists():
+        one.write_text("x\n1\n")
+    small = out / "lookup_small.csv"
+    if not small.exists():
+        k = pl.int_range(1, 1001, eager=True)
+        pl.DataFrame({
+            "key": k.map_elements(lambda i: f"k{i:08d}", return_dtype=pl.String),
+            "label": k.map_elements(lambda i: f"L{i:04d}", return_dtype=pl.String),
+        }).write_csv(small)
+    n_keys = max(1, n // 10)
+    keys = out / f"keys_{n}.csv"
+    k = pl.int_range(2, n_keys + 1, 2, eager=True)
+    pl.DataFrame({"key": k}).select(
+        pl.format("k{}", pl.col("key").cast(pl.String).str.zfill(8)).alias("key"),
+        (pl.col("key") % 97).alias("weight"),
+    ).write_csv(keys)
+    return [one, small, keys]
+
+
 def sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -150,8 +176,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{path.name}: generating", file=sys.stderr)
         generate(n, path)
         manifest[path.name] = sha256(path)
+    names = []
+    for n in sorted(args.sizes):
+        names.append(data_path(args.out, n).name)
+        for extra in generate_lookups(n, args.out):
+            manifest[extra.name] = sha256(extra)
+            names.append(extra.name)
     manifest_path.write_text("".join(f"{d}  {name}\n" for name, d in sorted(manifest.items())))
-    return check(manifest, [data_path(args.out, n).name for n in args.sizes])
+    return check(manifest, names)
 
 
 EXPECTED = Path(__file__).with_name("expected.sha256")

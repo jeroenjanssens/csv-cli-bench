@@ -35,7 +35,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from bench.compare import check_scalar_one, compare, parse_csv
-from bench.reference import reference
+from bench.reference import lookups, reference
 
 ROOT = Path(__file__).resolve().parent.parent
 MODES = ("multi", "single")
@@ -64,8 +64,18 @@ def load_toml(path: Path) -> dict:
         return tomllib.load(f)
 
 
+def load_tool(path: Path) -> dict:
+    """A tool definition; `base = "x"` inherits the tasks in tools/_base/x.toml."""
+    tool = load_toml(path)
+    if "base" in tool:
+        base = load_toml(ROOT / "tools" / "_base" / f"{tool['base']}.toml")
+        tool["tasks"] = {**base.get("tasks", {}), **tool.get("tasks", {})}
+        tool["vars"] = {**base.get("vars", {}), **tool.get("vars", {})}
+    return tool
+
+
 def load_tools(names: list[str] | None) -> dict[str, dict]:
-    tools = {p.stem: load_toml(p) for p in sorted((ROOT / "tools").glob("*.toml"))}
+    tools = {p.stem: load_tool(p) for p in sorted((ROOT / "tools").glob("*.toml"))}
     if names:
         missing = set(names) - set(tools)
         if missing:
@@ -95,11 +105,16 @@ def render(template: str, variables: dict[str, str]) -> str:
 
 def build_cell(tool: dict, task_id: str, size: int, mode: str, data: Path) -> Cell:
     variables = dict(tool.get("vars", {}))
-    env: dict[str, str] = {}
+    env: dict[str, str] = dict(tool.get("env", {}))
     if mode == "single":
         variables.update(tool.get("single", {}).get("vars", {}))
         env.update(tool.get("single", {}).get("env", {}))
     variables["data"] = str(data)
+    variables["table"] = data.stem  # for tools that name a table after its file
+    for name, path in lookups(data).items():
+        variables[name] = str(path)
+        variables[f"{name}_table"] = path.stem
+    variables["one"] = str(data.parent / "one.csv")  # a one-row file, for t00 in tools that need input
     template = tool.get("tasks", {}).get(task_id)
     cell = Cell(tool=tool["name"], task=task_id, size=size, mode=mode, command="", env=env)
     if template is None:
@@ -136,10 +151,12 @@ def validate(cell: Cell, task: dict, data: Path, refs: dict, args, cpu: int) -> 
     if task.get("check") == "scalar_one":
         problem = check_scalar_one(text)
     else:
-        key = (cell.task, cell.size)
+        key = (cell.task, str(data))  # by file: messy files all have size 0
         if key not in refs:
             refs[key] = reference(cell.task, task, data)
-        problem = compare(parse_csv(text), refs[key], ordered=task.get("ordered", False))
+        problem = compare(parse_csv(text), refs[key], ordered=task.get("ordered", False),
+                          order_by=task.get("order_by"), rel_tol=task.get("rel_tol", 1e-9),
+                          header_optional=task.get("header_optional", False))
     if problem:
         cell.status, cell.detail = "wrong", problem
     else:

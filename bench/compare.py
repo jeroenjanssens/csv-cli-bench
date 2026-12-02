@@ -43,9 +43,9 @@ def normalize_rows(rows: list[list[str]]) -> list[list[object]]:
     return [[cell(v) for v in row] for row in rows]
 
 
-def _same(a: object, b: object) -> bool:
+def _same(a: object, b: object, rel_tol: float = REL_TOL) -> bool:
     if isinstance(a, float) and isinstance(b, float):
-        return math.isclose(a, b, rel_tol=REL_TOL, abs_tol=ABS_TOL)
+        return math.isclose(a, b, rel_tol=rel_tol, abs_tol=ABS_TOL)
     return a == b
 
 
@@ -63,10 +63,27 @@ def _sort_key(row: list[object]) -> tuple:
     return tuple(out)
 
 
-def compare(actual: Table, expected: Table, ordered: bool) -> str | None:
-    """None if `actual` matches `expected`, else a short description of the first difference."""
-    a = normalize_rows(actual.rows)
+def compare(actual: Table, expected: Table, ordered: bool, order_by: list[str] | None = None,
+            rel_tol: float = REL_TOL, header_optional: bool = False) -> str | None:
+    """None if `actual` matches `expected`, else a short description of the first difference.
+
+    ordered:  rows must come in the reference's order.
+    order_by: only these columns' sequence must match (ties may come in any order);
+              the rows themselves are compared as a multiset.
+    header_optional: the output may lack a header line (scalar results).
+    """
+    rows = actual.rows
+    if header_optional and len(rows) == len(expected.rows) - 1 and actual.header:
+        rows = [actual.header, *rows]  # no header line: the first line is data
+    a = normalize_rows(rows)
     e = normalize_rows(expected.rows)
+    if order_by:
+        idx = [expected.header.index(c) for c in order_by]
+        if len(a) == len(e):
+            for i, (ra, re_) in enumerate(zip(a, e)):
+                if len(ra) != len(re_) or not all(_same(ra[j], re_[j], rel_tol) for j in idx):
+                    return f"row {i + 1} is out of order on {', '.join(order_by)}"
+        ordered = False
     if len(a) != len(e):
         return f"{len(a)} rows, expected {len(e)}"
     widths = {len(r) for r in a}
@@ -77,7 +94,7 @@ def compare(actual: Table, expected: Table, ordered: bool) -> str | None:
         e = sorted(e, key=_sort_key)
     for i, (ra, re_) in enumerate(zip(a, e)):
         for j, (va, ve) in enumerate(zip(ra, re_)):
-            if not _same(va, ve):
+            if not _same(va, ve, rel_tol):
                 where = "row" if ordered else "sorted row"
                 return f"{where} {i + 1}, column {j + 1} ({expected.header[j]}): got {va!r}, expected {ve!r}"
     return None

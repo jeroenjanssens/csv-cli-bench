@@ -1,0 +1,26 @@
+name = "xsv"
+display = "xsv"
+url = "https://github.com/BurntSushi/xsv"
+version = "xsv --version"
+# Archived in 2025 (last release 2018). Kept as a reference point for its
+# successors qsv and xan. Some commands use threads, but only with an index,
+# which the contract doesn't allow.
+multithreaded = false
+
+# xsv has no expression language: no numeric filters, computed columns or
+# group-by aggregates. Its t00 counts the rows of a one-row file.
+[tasks]
+t00_one = "xsv count {{one}}"
+t01_count = "xsv count {{data}}"
+t02_head = "xsv slice -l 10 {{data}}"
+t03_select = "xsv select id,email {{data}}"
+t04_reorder = "xsv select flag,date,email,name,s_na,v_na,v_float,v_int,category,key,id {{data}}"
+t06_filter_str = "xsv search -s category '^C07$' {{data}}"
+t07_filter_regex = '''xsv search -s email '^[a-z]+\.[a-z]+@example\.(org|net)$' {{data}}'''
+t09_sort_num = "xsv sort -s v_float -N -R {{data}}"
+t11_topn = "sh -c 'xsv sort -s id -N -R {{data}} | xsv slice -l 10'"
+t15_distinct = "sh -c 'xsv frequency -s name -l 0 {{data}} | xsv select value'"
+t16_join_small = "sh -c 'xsv join key {{data}} key {{lookup_small}} | xsv select id,key,label'"
+t17_join_large = "sh -c 'xsv join key {{data}} key {{keys}} | xsv select id,key,weight'"
+t19_na_filter = "xsv search -s v_na . {{data}}"
+t21_na_mean = "sh -c 'xsv stats -s v_na {{data}} | xsv select mean'"

@@ -1,0 +1,9 @@
+name = "mawk"
+display = "mawk"
+url = "https://invisible-island.net/mawk/"
+version = "mawk -W version"
+multithreaded = false
+base = "awk"
+# mawk has no CSV mode: -F, splits on every comma, so quoted fields break it.
+# Correct on the clean benchmark data; see the messy-CSV check.
+vars = { awk = "mawk -F," }

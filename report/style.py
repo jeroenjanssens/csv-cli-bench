@@ -1,37 +1,47 @@
-"""Colors, tool identity and the plotnine theme, in light and dark.
+"""Tool identity, colors and the plotnine theme, in light and dark.
 
-Colors follow the tool, never its rank: every tool has a fixed slot in
-TOOL_ORDER, so filtering a chart never repaints the tools that remain.
-Slots 1-3 are validated colorblind-safe for all pairs (lines, scatter) in
-both modes. Past 8 tools the charts must facet or highlight instead of
-adding hues (see PLAN.md).
+With a dozen tools (and more to come) the charts don't give each tool its
+own hue: there are only eight distinguishable ones. Instead they use
+position (a ranked axis or one small multiple per tool), a single accent for
+the highlighted tool against gray for the rest, a sequential ramp for
+magnitudes, and the reserved status colors (with an icon) for pass/fail.
 """
 
 from __future__ import annotations
 
 from plotnine import element_blank, element_line, element_rect, element_text, theme, theme_minimal
 
-# Fixed identity order. New tools are appended, never inserted.
-TOOL_ORDER = ["duckdb", "polars", "miller"]
-TOOL_LABEL = {"duckdb": "DuckDB", "polars": "Polars CLI", "miller": "Miller"}
+# Fixed order (for tables and legends) and display names. New tools are appended.
+TOOL_ORDER = [
+    "duckdb", "polars", "rush-sql", "csvkit",
+    "miller", "xsv",
+    "gawk", "mawk", "bwk-awk", "goawk",
+    "rush-run", "coreutils",
+]
+TOOL_LABEL = {
+    "duckdb": "DuckDB", "polars": "Polars CLI", "rush-sql": "rush sql", "csvkit": "csvkit",
+    "miller": "Miller", "xsv": "xsv",
+    "gawk": "GNU Awk", "mawk": "mawk", "bwk-awk": "One True AWK", "goawk": "GoAWK",
+    "rush-run": "rush run", "coreutils": "Unix pipeline",
+}
 
-SERIES = {
-    "light": ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
-    "dark": ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"],
-}
+ACCENT = {"light": "#257de0", "dark": "#338ced"}
+STATUS = {"good": "#0aac23", "critical": "#dc3c3d", "warning": "#fbb315"}
 INK = {
-    "light": {"surface": "#ffffff", "primary": "#191919", "secondary": "#666666", "grid": "#e7e7e7", "axis": "#c2c2c2"},
-    "dark": {"surface": "#191919", "primary": "#efefef", "secondary": "#9c9c9c", "grid": "#303030", "axis": "#474747"},
+    "light": {"surface": "#ffffff", "primary": "#191919", "secondary": "#666666", "grid": "#e7e7e7",
+              "axis": "#c2c2c2", "muted": "#d0d0d0", "empty": "#f3f3f3"},
+    "dark": {"surface": "#191919", "primary": "#efefef", "secondary": "#9c9c9c", "grid": "#303030",
+             "axis": "#474747", "muted": "#4a4a4a", "empty": "#262626"},
 }
-# Sequential blue ramp (light -> dark) for magnitudes such as "times slower".
+# Sequential blue ramp, light -> dark. In dark mode it runs the other way, so
+# "near 1x" recedes toward the surface in both.
 BLUE_RAMP = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
 
 FONT = ["Helvetica Neue", "Helvetica", "Arial", "DejaVu Sans"]
 
 
-def tool_colors(mode: str, tools: list[str] | None = None) -> dict[str, str]:
-    tools = tools or TOOL_ORDER
-    return {TOOL_LABEL.get(t, t): SERIES[mode][TOOL_ORDER.index(t) % 8] for t in tools}
+def label(tool: str) -> str:
+    return TOOL_LABEL.get(tool, tool)
 
 
 def bench_theme(mode: str) -> theme:

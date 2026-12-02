@@ -7,22 +7,24 @@ and refreshes the results table in README.md.
 
 from __future__ import annotations
 
+import math
 import re
 import sys
 from pathlib import Path
 
 import polars as pl
 from plotnine import (
-    aes, element_blank, element_text, facet_wrap, geom_col, geom_line, geom_point, geom_segment, geom_text, geom_tile,
-    ggplot, guide_legend, labs, scale_color_manual, scale_fill_gradientn, scale_shape_manual, scale_x_log10,
-    scale_y_discrete, scale_y_log10, theme,
+    aes, coord_flip, element_blank, element_text, facet_wrap, geom_col, geom_line, geom_point, geom_segment,
+    geom_text, geom_tile, ggplot, labs, scale_color_manual, scale_fill_gradientn, scale_fill_manual,
+    scale_shape_manual, scale_x_discrete, scale_x_log10, scale_y_discrete, scale_y_log10, theme,
 )
 
-from report.data import ROOT, export, latest_run, load
-from report.style import BLUE_RAMP, INK, SERIES, TOOL_LABEL, TOOL_ORDER, bench_theme, tool_colors
+from report.data import ROOT, export, latest_messy, latest_run, load, load_messy, task_titles
+from report.style import ACCENT, BLUE_RAMP, INK, STATUS, TOOL_ORDER, bench_theme, label
 
 FIG = ROOT / "report" / "figures"
 MODES = ("light", "dark")
+SHORT = task_titles("short")
 
 
 def fmt_rows(n: float) -> str:
@@ -38,18 +40,12 @@ def fmt_ms(ms: float) -> str:
     return f"{ms:.3g} ms"
 
 
-def time_breaks(lo: float, hi: float) -> list[float]:
-    candidates = [b * 10**e for e in range(-1, 7) for b in (1, 2, 5)]
+def log_breaks(lo: float, hi: float) -> list[float]:
+    """1-2-5 ticks on a narrow log axis, fewer as it widens, so labels never collide."""
+    span = hi / lo if lo > 0 else 1e9
+    steps = (1, 2, 5) if span < 50 else (1, 3) if span < 1000 else (1,)
+    candidates = [b * 10**e for e in range(-1, 8) for b in steps]
     return [b for b in candidates if lo / 1.5 <= b <= hi * 1.5]
-
-
-def label_tools(df: pl.DataFrame) -> pl.DataFrame:
-    present = [t for t in TOOL_ORDER if t in df["tool"].unique().to_list()]
-    labels = [TOOL_LABEL.get(t, t) for t in present]
-    return df.with_columns(
-        pl.col("tool").replace_strict(TOOL_LABEL, default=pl.col("tool"))
-        .cast(pl.Enum(labels)).alias("tool_label")
-    )
 
 
 def caption(env: dict) -> str:
@@ -58,186 +54,253 @@ def caption(env: dict) -> str:
             f"median of all runs · {env['started'][:10]} · github.com/jeroenjanssens/csv-cli-bench")
 
 
-def scaling(cells: pl.DataFrame, env: dict, mode: str, metric: str = "time") -> ggplot:
-    ink = INK[mode]
-    df = label_tools(cells.filter((pl.col("mode") == "multi") & (pl.col("status") == "ok") & (pl.col("task") != "t00_one")))
-    if metric == "time":
-        df = df.with_columns((pl.col("wall_median") * 1000).alias("y"))
-        ytitle, title = "Wall-clock time (log scale)", "How time grows with the number of rows"
-        breaks = time_breaks(df["y"].min(), df["y"].max())
-        yscale = scale_y_log10(breaks=breaks, labels=lambda bs: [fmt_ms(b) for b in bs])
-    else:
-        df = df.with_columns((pl.col("rss_median") / 2**20).alias("y"))
-        ytitle, title = "Peak memory (log scale)", "How peak memory grows with the number of rows"
-        breaks = [b for b in (10, 20, 30, 50, 70, 100, 200, 300, 500, 700, 1000, 2000, 5000, 10000, 20000)
-                  if df["y"].min() / 1.5 <= b <= df["y"].max() * 1.5]
-        yscale = scale_y_log10(breaks=breaks, labels=lambda bs: [f"{b:g} MiB" if b < 1000 else f"{b / 1024:.3g} GiB" for b in bs])
-    sizes = sorted(df["size"].unique().to_list())
-    return (
-        ggplot(df, aes("size", "y", color="tool_label"))
-        + geom_line(size=0.8)
-        + geom_point(aes(fill="tool_label"), size=2.6, stroke=0.8, color=ink["surface"])
-        + facet_wrap("task_title", nrow=1)
-        + scale_x_log10(breaks=sizes, labels=lambda bs: [fmt_rows(b) for b in bs])
-        + yscale
-        + scale_color_manual(values=tool_colors(mode), name="")
-        + scale_fill_manual_like(mode)
-        + labs(x="Rows", y=ytitle, title=title,
-               subtitle="Default threads. Lower is better. Every point is a validated result.",
-               caption=caption(env))
-        + bench_theme(mode)
-        + theme(figure_size=(9, 4))
+def tools_in(df: pl.DataFrame) -> list[str]:
+    present = set(df["tool"].unique().to_list())
+    return [t for t in TOOL_ORDER if t in present] + sorted(present - set(TOOL_ORDER))
+
+
+def largest_size(cells: pl.DataFrame) -> int:
+    return cells.filter(pl.col("status") == "ok")["size"].max()
+
+
+def ranking(cells: pl.DataFrame, size: int) -> list[str]:
+    """Tools, fastest first: geometric mean of the ratio to the fastest, over the tasks each tool solved."""
+    df = cells.filter((pl.col("mode") == "multi") & (pl.col("size") == size) & (pl.col("status") == "ok")
+                      & (pl.col("task") != "t00_one"))
+    g = df.group_by("tool").agg(pl.col("ratio_to_fastest").log().mean().exp().alias("gm"))
+    order = g.sort("gm")["tool"].to_list()
+    return order + [t for t in tools_in(cells) if t not in order]
+
+
+def with_labels(df: pl.DataFrame) -> pl.DataFrame:
+    return df.with_columns(
+        pl.col("tool").map_elements(label, return_dtype=pl.String).alias("tool_label"),
+        pl.col("task").replace_strict(SHORT, default=pl.col("task")).alias("task_short"),
     )
 
 
-def scale_fill_manual_like(mode: str):
-    from plotnine import scale_fill_manual
-
-    return scale_fill_manual(values=tool_colors(mode), guide=None)
-
-
-def startup(cells: pl.DataFrame, env: dict, mode: str) -> ggplot:
-    ink = INK[mode]
-    df = label_tools(cells.filter((pl.col("task") == "t00_one") & (pl.col("mode") == "multi") & (pl.col("status") == "ok")))
-    df = df.with_columns((pl.col("wall_median") * 1000).alias("ms")).sort("ms", descending=True)
-    df = df.with_columns(pl.col("ms").map_elements(fmt_ms, return_dtype=pl.String).alias("label"))
-    order = df["tool_label"].cast(pl.String).to_list()
-    return (
-        ggplot(df, aes("tool_label", "ms"))
-        + geom_col(fill=SERIES[mode][0], width=0.45)  # one series: slot 1 for every bar
-        + geom_text(aes(label="label"), ha="left", nudge_y=df["ms"].max() * 0.02, color=ink["primary"], size=9)
-        + scale_y_discrete_like(order)
-        + labs(x="", y="Wall-clock time to print the value 1 (ms)",
-               title="Startup overhead", subtitle="Each tool prints 1 (SELECT 1 for SQL tools). No data is read.",
-               caption=caption(env))
-        + bench_theme(mode)
-        + theme(figure_size=(8, 0.6 + 0.45 * len(df) + 1.2), panel_grid_major_y=element_blank())
-        + coord_flip_expand(df["ms"].max())
-    )
-
-
-def scale_y_discrete_like(order: list[str]):
-    from plotnine import scale_x_discrete
-
-    return scale_x_discrete(limits=order)
-
-
-def coord_flip_expand(maxval: float):
-    from plotnine import coord_flip
-
-    return coord_flip(ylim=(0, maxval * 1.18))
-
-
+# ---- 1. The overview: every tool x every task -------------------------------------------
 def relative(cells: pl.DataFrame, env: dict, mode: str) -> ggplot:
     ink = INK[mode]
-    size = cells.filter(pl.col("status") == "ok")["size"].max()
-    df = label_tools(cells.filter((pl.col("mode") == "multi") & (pl.col("status") == "ok") & (pl.col("size") == size)
-                                  & (pl.col("task") != "t00_one")))
-    df = df.with_columns(
-        pl.format("{}×", pl.col("ratio_to_fastest").round(1)).alias("label"),
-        # Label ink follows the fill's luminance: white on the deep end of the ramp.
-        ((pl.col("ratio_to_fastest") > 2.2) == (mode == "light")).alias("dark_cell"),
+    size = largest_size(cells)
+    order = ranking(cells, size)
+    tasks = [t for t in SHORT if t != "t00_one" and t in cells["task"].unique().to_list()]
+    grid = pl.DataFrame({"tool": [t for t in order for _ in tasks], "task": tasks * len(order)})
+    df = grid.join(cells.filter((pl.col("mode") == "multi") & (pl.col("size") == size)), on=["tool", "task"], how="left")
+    df = with_labels(df).with_columns(
+        pl.when(pl.col("status") == "ok").then(pl.col("ratio_to_fastest").round(1).cast(pl.String))
+        .when(pl.col("status").is_null() | (pl.col("status") == "unsupported")).then(pl.lit("–"))
+        .when(pl.col("status") == "wrong").then(pl.lit("✗"))
+        .otherwise(pl.col("status")).alias("label"),
+        pl.when(pl.col("status") == "ok").then(pl.col("ratio_to_fastest")).alias("ratio"),
     )
-    tools = [TOOL_LABEL[t] for t in reversed(TOOL_ORDER) if TOOL_LABEL[t] in df["tool_label"].cast(pl.String).to_list()]
+    hi = max(4.0, df["ratio"].max() or 4.0)
+    df = df.with_columns(
+        (((pl.col("ratio").fill_null(0) > math.sqrt(hi)) == (mode == "light")) & pl.col("ratio").is_not_null())
+        .alias("white_text"))
+    ramp = BLUE_RAMP[:6] if mode == "light" else BLUE_RAMP[1:][::-1]
     return (
-        ggplot(df, aes("task_title", "tool_label", fill="ratio_to_fastest"))
-        + geom_tile(color=ink["surface"], size=1.2)
-        + geom_text(aes(label="label", color="dark_cell"), size=10)
-        + scale_fill_gradientn(colors=BLUE_RAMP[:6] if mode == "light" else BLUE_RAMP[1:][::-1], trans="log10", guide=None, limits=(1, max(4, df["ratio_to_fastest"].max())))
-        + scale_color_manual(values={False: "#0b0b0b", True: "#ffffff"}, guide=None)
-        + scale_y_discrete(limits=tools)
-        + labs(x="", y="", title=f"Times slower than the fastest tool, at {fmt_rows(size)} rows",
-               subtitle="Default threads. 1.0× is the fastest tool for that task.", caption=caption(env))
+        ggplot(df, aes("task_short", "tool_label"))
+        + geom_tile(aes(fill="ratio"), color=ink["surface"], size=1.0)
+        + geom_text(aes(label="label", color="white_text"), size=7.5)
+        + scale_fill_gradientn(colors=ramp, trans="log10", limits=(1, hi), na_value=ink["empty"], guide=None)
+        + scale_color_manual(values={False: "#0b0b0b" if mode == "light" else ink["primary"], True: "#ffffff"}, guide=None)
+        + scale_x_discrete(limits=[SHORT[t] for t in tasks])
+        + scale_y_discrete(limits=[label(t) for t in reversed(order)])
+        + labs(x="", y="", title=f"Times slower than the fastest tool, per task, at {fmt_rows(size)} rows",
+               subtitle="Default threads. 1 = the fastest tool for that task. – = not supported, ✗ = wrong answer. "
+                        "Tools ranked by the geometric mean over the tasks they solve.",
+               caption=caption(env))
         + bench_theme(mode)
-        + theme(figure_size=(8, 1.4 + 0.55 * len(tools)), panel_grid_major=element_blank(), axis_line_x=element_blank(),
+        + theme(figure_size=(13, 1.8 + 0.42 * len(order)), panel_grid_major=element_blank(),
+                axis_line_x=element_blank(), axis_text_x=element_text(rotation=35, ha="right", size=8.5),
                 axis_text_y=element_text(color=ink["primary"], size=10))
     )
 
 
+# ---- 2. Scaling: one small multiple per tool, the others in gray --------------------------
+def scaling(cells: pl.DataFrame, env: dict, mode: str, task: str = "t01_count", metric: str = "time") -> ggplot:
+    ink = INK[mode]
+    df = cells.filter((pl.col("mode") == "multi") & (pl.col("status") == "ok") & (pl.col("task") == task))
+    key, factor = ("wall_median", 1000) if metric == "time" else ("rss_median", 1 / 2**20)
+    df = df.select("tool", "size", (pl.col(key) * factor).alias("y"))
+    order = [t for t in ranking(cells, largest_size(cells)) if t in df["tool"].unique().to_list()]
+    labels = [label(t) for t in order]
+    others = df.join(pl.DataFrame({"panel": labels}), how="cross").with_columns(pl.col("panel").cast(pl.Enum(labels)))
+    own = df.with_columns(pl.col("tool").map_elements(label, return_dtype=pl.String).cast(pl.Enum(labels)).alias("panel"))
+    sizes = sorted(df["size"].unique().to_list())
+    breaks = log_breaks(df["y"].min(), df["y"].max())
+    fmt = fmt_ms if metric == "time" else (lambda v: f"{v:g} MiB" if v < 1024 else f"{v / 1024:.3g} GiB")
+    what = "time" if metric == "time" else "peak memory"
+    return (
+        ggplot(mapping=aes("size", "y"))
+        + geom_line(aes(group="tool"), data=others, color=ink["muted"], size=0.5)
+        + geom_line(data=own, color=ACCENT[mode], size=0.9)
+        + geom_point(data=own, fill=ACCENT[mode], color=ink["surface"], size=2.2, stroke=0.6)
+        + facet_wrap("panel", ncol=4)
+        + scale_x_log10(breaks=sizes, labels=lambda bs: [fmt_rows(b) for b in bs])
+        + scale_y_log10(breaks=breaks, labels=lambda bs: [fmt(b) for b in bs])
+        + labs(x="Rows (log scale)", y=f"{what.capitalize()} (log scale)",
+               title=f"{SHORT.get(task, task)}: how {what} grows with the number of rows",
+               subtitle="One panel per tool, in blue; the other tools in gray. Default threads. Lower is better.",
+               caption=caption(env))
+        + bench_theme(mode)
+        + theme(figure_size=(11, 1.6 + 2.0 * math.ceil(len(order) / 4)))
+    )
+
+
+# ---- 3. Startup overhead ----------------------------------------------------------------
+def startup(cells: pl.DataFrame, env: dict, mode: str) -> ggplot:
+    ink = INK[mode]
+    df = with_labels(cells.filter((pl.col("task") == "t00_one") & (pl.col("mode") == "multi") & (pl.col("status") == "ok")))
+    df = df.with_columns((pl.col("wall_median") * 1000).alias("ms")).sort("ms", descending=True)
+    df = df.with_columns(pl.col("ms").map_elements(fmt_ms, return_dtype=pl.String).alias("text"))
+    return (
+        ggplot(df, aes("tool_label", "ms"))
+        + geom_col(fill=ACCENT[mode], width=0.5)  # one series: one color for every bar
+        + geom_text(aes(label="text"), ha="left", nudge_y=df["ms"].max() * 0.015, color=ink["primary"], size=8.5)
+        + scale_x_discrete(limits=df["tool_label"].to_list())
+        + coord_flip(ylim=(0, df["ms"].max() * 1.15))
+        + labs(x="", y="Wall-clock time (ms)", title="Startup overhead: the time to print the value 1",
+               subtitle="SELECT 1 for SQL tools, BEGIN { print 1 } for AWK, and so on. No data is read.",
+               caption=caption(env))
+        + bench_theme(mode)
+        + theme(figure_size=(8, 1.5 + 0.32 * len(df)), panel_grid_major_y=element_blank(),
+                axis_text_y=element_text(color=ink["primary"], size=10))
+    )
+
+
+# ---- 4. Threads ---------------------------------------------------------------------------
+THREAD_TASKS = ["t01_count", "t05_filter_num", "t09_sort_num", "t13_groupby_low"]
+
+
 def threads(cells: pl.DataFrame, env: dict, mode: str) -> ggplot:
     ink = INK[mode]
-    size = cells.filter(pl.col("status") == "ok")["size"].max()
-    df = label_tools(cells.filter((pl.col("status") == "ok") & (pl.col("size") == size) & (pl.col("task") != "t00_one")))
+    size = largest_size(cells)
+    multi_tools = cells.filter(pl.col("mode") == "single")["tool"].unique().to_list()
+    df = with_labels(cells.filter((pl.col("status") == "ok") & (pl.col("size") == size)
+                                  & pl.col("task").is_in(THREAD_TASKS) & pl.col("tool").is_in(multi_tools)))
     df = df.with_columns((pl.col("wall_median") * 1000).alias("ms"),
                          pl.col("mode").replace_strict({"multi": "Default threads", "single": "One thread"}).alias("threads"))
-    wide = df.pivot(on="mode", index=["tool_label", "task_title"], values="ms").drop_nulls()
-    breaks = time_breaks(df["ms"].min(), df["ms"].max())
-    tools = [TOOL_LABEL[t] for t in reversed(TOOL_ORDER) if TOOL_LABEL[t] in df["tool_label"].cast(pl.String).to_list()]
+    wide = df.pivot(on="mode", index=["tool_label", "task_short"], values="ms").drop_nulls()
+    order = [label(t) for t in reversed(ranking(cells, size)) if t in multi_tools]
+    breaks = log_breaks(df["ms"].min(), df["ms"].max())
     return (
         ggplot(df, aes("ms", "tool_label"))
         + geom_segment(aes(x="multi", xend="single", y="tool_label", yend="tool_label"), data=wide,
                        color=ink["axis"], size=0.8)
-        + geom_point(aes(color="tool_label", shape="threads"), fill=ink["surface"], size=3, stroke=1.2)
-        + facet_wrap("task_title", nrow=1)
+        + geom_point(aes(fill="threads"), shape="o", color=ACCENT[mode], size=2.8, stroke=1.0)
+        + facet_wrap("task_short", nrow=1)
         + scale_x_log10(breaks=breaks, labels=lambda bs: [fmt_ms(b) for b in bs])
-        + scale_y_discrete(limits=tools)
-        + scale_color_manual(values=tool_colors(mode), guide=None)
-        + scale_shape_manual(values={"Default threads": "o", "One thread": "D"}, name="")
-        + labs(x="Wall-clock time (log scale)", y="", title=f"Default threads vs one thread, at {fmt_rows(size)} rows",
-               subtitle="One thread: pinned to one CPU with taskset, plus the tool's own thread setting.",
+        + scale_y_discrete(limits=order)
+        + scale_fill_manual(values={"Default threads": ACCENT[mode], "One thread": ink["surface"]}, name="")
+        + labs(x="Wall-clock time (log scale)", y="",
+               title=f"Default threads (filled) vs one thread (open), at {fmt_rows(size)} rows",
+               subtitle="Tools that use more than one core. One thread: pinned to one CPU with taskset, "
+                        "plus the tool's own thread setting.",
                caption=caption(env))
         + bench_theme(mode)
-        + theme(figure_size=(9, 1.6 + 0.5 * len(tools)), axis_text_y=element_text(color=ink["primary"], size=10))
-        + guides_shape()
+        + theme(figure_size=(11, 1.8 + 0.4 * len(order)), axis_text_y=element_text(color=ink["primary"], size=10),
+                axis_text_x=element_text(size=7.5))
     )
 
 
-def guides_shape():
-    from plotnine import guides
-
-    return guides(shape=guide_legend(override_aes={"color": "#888888"}))
+# ---- 5. The messy-CSV check -----------------------------------------------------------------
+QUIRKS = ["quoted_comma", "embedded_newline", "escaped_quote", "all_quoted", "crlf", "bom", "utf8", "no_final_newline"]
 
 
-def results_table(cells: pl.DataFrame) -> str:
-    """Markdown table for the README: median ms at the largest size, default threads."""
-    size = cells.filter(pl.col("status") == "ok")["size"].max()
-    df = label_tools(cells.filter((pl.col("mode") == "multi") & (pl.col("size") == size) | (pl.col("task") == "t00_one")))
-    df = df.filter(pl.col("mode") == "multi")
-    tasks = df.select("task", "task_title").unique().sort("task")
-    tools = [TOOL_LABEL[t] for t in TOOL_ORDER if TOOL_LABEL[t] in df["tool_label"].cast(pl.String).to_list()]
-    head = "| Task | " + " | ".join(tools) + " |\n|---|" + "---:|" * len(tools) + "\n"
+def messy_summary(m: pl.DataFrame) -> pl.DataFrame:
+    return m.group_by("tool", "quirk").agg(
+        (pl.col("status") == "ok").sum().alias("ok"),
+        pl.col("status").is_in(["wrong", "error", "timeout", "oom"]).sum().alias("bad"),
+    ).with_columns(
+        pl.when(pl.col("bad") > 0).then(pl.lit("fail")).when(pl.col("ok") > 0).then(pl.lit("pass"))
+        .otherwise(pl.lit("none")).alias("result"),
+        pl.when(pl.col("bad") > 0).then(pl.format("✗ {}/{}", pl.col("ok"), pl.col("ok") + pl.col("bad")))
+        .when(pl.col("ok") > 0).then(pl.format("✓ {}/{}", pl.col("ok"), pl.col("ok")))
+        .otherwise(pl.lit("–")).alias("text"),
+    )
+
+
+def messy(m: pl.DataFrame, mode: str) -> ggplot:
+    ink = INK[mode]
+    df = messy_summary(m).with_columns(pl.col("tool").map_elements(label, return_dtype=pl.String).alias("tool_label"))
+    score = df.group_by("tool").agg((pl.col("result") == "fail").sum().alias("fails")).sort("fails", "tool", descending=[True, False])
+    order = [label(t) for t in score["tool"].to_list()]
+    quirks = [q for q in QUIRKS if q in df["quirk"].unique().to_list()]
+    return (
+        ggplot(df, aes("quirk", "tool_label"))
+        + geom_tile(aes(fill="result"), color=ink["surface"], size=1.0)
+        + geom_text(aes(label="text", color="result"), size=8)
+        + scale_fill_manual(values={"pass": STATUS["good"], "fail": STATUS["critical"], "none": ink["empty"]}, guide=None)
+        + scale_color_manual(values={"pass": "#ffffff", "fail": "#ffffff", "none": ink["secondary"]}, guide=None)
+        + scale_x_discrete(limits=quirks, labels=lambda qs: [q.replace("_", " ") for q in qs])
+        + scale_y_discrete(limits=order)
+        + labs(x="", y="", title="Does it give the right answer on messy CSV?",
+               subtitle="One quirk per file. ✓/✗ with the number of tasks answered correctly, of those the tool "
+                        "supports (count, select, two filters, group by, distinct).")
+        + bench_theme(mode)
+        + theme(figure_size=(11, 1.6 + 0.42 * len(order)), panel_grid_major=element_blank(), axis_line_x=element_blank(),
+                axis_text_y=element_text(color=ink["primary"], size=10))
+    )
+
+
+# ---- README table ----------------------------------------------------------------------------
+README_TASKS = ["t00_one", "t01_count", "t05_filter_num", "t09_sort_num", "t13_groupby_low", "t16_join_small"]
+
+
+def results_table(cells: pl.DataFrame) -> tuple[str, int]:
+    size = largest_size(cells)
+    df = cells.filter(pl.col("mode") == "multi")
+    head = "| Tool | " + " | ".join(SHORT[t] for t in README_TASKS) + " |\n|---|" + "---:|" * len(README_TASKS) + "\n"
     body = ""
-    for task, title in tasks.iter_rows():
+    for tool in ranking(cells, size):
         row = []
-        for tool in tools:
-            cell = df.filter((pl.col("task") == task) & (pl.col("tool_label").cast(pl.String) == tool))
-            if cell.is_empty():
-                row.append("")
-            elif cell["status"][0] != "ok":
-                row.append(cell["status"][0])
+        for task in README_TASKS:
+            c = df.filter((pl.col("tool") == tool) & (pl.col("task") == task)
+                          & ((pl.col("size") == size) | (pl.col("task") == "t00_one")))
+            if c.is_empty() or c["status"][0] == "unsupported":
+                row.append("–")
+            elif c["status"][0] != "ok":
+                row.append(c["status"][0])
             else:
-                ms = fmt_ms(cell["wall_median"][0] * 1000)
-                row.append(f"**{ms}**" if cell["ratio_to_fastest"][0] == 1 else ms)
-        label = title + ("" if task == "t00_one" else f" ({fmt_rows(size)} rows)")
-        body += f"| {label} | " + " | ".join(row) + " |\n"
-    return head + body
+                ms = fmt_ms(c["wall_median"][0] * 1000)
+                row.append(f"**{ms}**" if c["ratio_to_fastest"][0] == 1 else ms)
+        body += f"| {label(tool)} | " + " | ".join(row) + " |\n"
+    return head + body, size
 
 
-def update_readme(table: str, run: Path) -> None:
+def update_readme(cells: pl.DataFrame, run: Path) -> None:
+    table, size = results_table(cells)
     readme = ROOT / "README.md"
-    text = readme.read_text()
-    block = (f"<!-- results:start -->\nMedian wall-clock time, default threads, fastest in bold. "
+    block = (f"<!-- results:start -->\nMedian wall-clock time with default threads, at {fmt_rows(size)} rows "
+             f"(Return 1 reads no data). Fastest in bold, – = not supported. Tools ranked as in the heat table. "
              f"From [`{run.relative_to(ROOT)}`]({run.relative_to(ROOT)}).\n\n{table}<!-- results:end -->")
-    text = re.sub(r"<!-- results:start -->.*?<!-- results:end -->", block, text, flags=re.S)
-    readme.write_text(text)
+    readme.write_text(re.sub(r"<!-- results:start -->.*?<!-- results:end -->", block, readme.read_text(), flags=re.S))
 
 
 def main(argv: list[str]) -> int:
     run = Path(argv[0]).resolve() if argv else latest_run()
     cells, _, env = load(run)
     FIG.mkdir(parents=True, exist_ok=True)
+    messy_dir = latest_messy(env["host"])
+    m = load_messy(messy_dir) if messy_dir else None
     for mode in MODES:
-        for name, plot in {
-            "scaling": scaling(cells, env, mode),
-            "memory": scaling(cells, env, mode, metric="memory"),
-            "startup": startup(cells, env, mode),
+        plots = {
             "relative": relative(cells, env, mode),
+            "startup": startup(cells, env, mode),
             "threads": threads(cells, env, mode),
-        }.items():
+        }
+        if cells.filter(pl.col("status") == "ok")["size"].n_unique() > 1:  # scaling needs two sizes
+            plots["scaling"] = scaling(cells, env, mode)
+            plots["memory"] = scaling(cells, env, mode, task="t09_sort_num", metric="memory")
+        if m is not None:
+            plots["messy"] = messy(m, mode)
+        for name, plot in plots.items():
             plot.save(FIG / f"{name}-{mode}.png", verbose=False)
             print(f"wrote report/figures/{name}-{mode}.png", file=sys.stderr)
-    export(run)
-    update_readme(results_table(cells), run)
+    export(run, messy_dir)
+    update_readme(cells, run)
     return 0
 
 

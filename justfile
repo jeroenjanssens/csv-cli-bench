@@ -6,6 +6,8 @@ set positional-arguments
 
 image := env("BENCH_IMAGE", "csv-cli-bench:dev")
 memory := env("BENCH_MEMORY", "24g")
+# Rootless Podman (Beast): BENCH_USER=0:0, the container's root is you on the host.
+user := env("BENCH_USER", "$(id -u):$(id -g)")
 host := env("BENCH_HOST", `hostname -s | tr '[:upper:]' '[:lower:]'`)
 host_cpu := `(sysctl -n machdep.cpu.brand_string 2>/dev/null || lscpu | sed -n 's/^Model name: *//p' | head -n 1)`
 dev_sizes := "100 1000 10000 100000"
@@ -13,7 +15,7 @@ all_sizes := "100 1000 10000 100000 1000000 10000000 100000000"
 
 # Container run: no network, a hard memory limit without swap, the repo at /bench.
 run := "docker run --rm --init --network none --memory " + memory + " --memory-swap " + memory + \
-  " --user $(id -u):$(id -g) -v " + justfile_directory() + ":/bench -w /bench" + \
+  " --user " + user + " -v " + justfile_directory() + ":/bench -w /bench" + \
   " -e BENCH_HOST=" + host + " -e 'BENCH_HOST_CPU=" + host_cpu + "' -e BENCH_IMAGE=$(docker image inspect --format '{{.Id}}' " + image + ")" + \
   " -e BENCH_GIT=$(git -C " + justfile_directory() + " rev-parse --short HEAD 2>/dev/null || echo none)"
 
@@ -27,6 +29,11 @@ build:
 # Generate datasets (default: development sizes) and check their checksums
 data *sizes:
     {{run}} {{image}} python -m datagen.generate --sizes {{ if sizes == "" { dev_sizes } else { sizes } }}
+    {{run}} {{image}} python -m datagen.messy
+
+# The messy-CSV check: validate every tool on CSV quirks (not timed)
+messy *args:
+    {{run}} {{image}} python -m bench.messy "$@"
 
 # Run the benchmark; arguments go to bench/run.py (see `just bench --help`)
 bench *args:
@@ -55,8 +62,10 @@ shell:
 # Small and fast: development sizes, one round
 quick: build data
     just bench --sizes {{dev_sizes}} --rounds 1 --cell-budget 5 --min-runs 3
+    just messy
 
 # Everything: build, generate every size, validate and time every cell
 all: build
     just data {{all_sizes}}
     just bench --sizes {{all_sizes}}
+    just messy

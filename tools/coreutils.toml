@@ -1,0 +1,33 @@
+name = "coreutils"
+display = "Unix pipeline"
+url = "https://www.gnu.org/software/coreutils/"
+version = "sort --version"
+# GNU sort uses several threads for large inputs.
+multithreaded = true
+env = { LC_ALL = "C" }
+
+[single]
+vars = { par = "--parallel=1 " }
+
+[vars]
+par = ""
+
+# The classic Unix tools (head, cut, grep, sort, join, uniq, wc), with awk only
+# where nothing else will do. None of them understands CSV quoting: they are
+# correct on the clean benchmark data only (see the messy-CSV check).
+# LC_ALL=C for byte-order sorting. Sorting keeps the header line on top.
+[tasks]
+t00_one = "echo 1"
+t01_count = "sh -c 'tail -n +2 {{data}} | wc -l'"
+t02_head = "head -n 11 {{data}}"
+t03_select = "cut -d, -f1,9 {{data}}"
+t04_reorder = "awk -F, -v OFS=, '{ print $11, $10, $9, $8, $7, $6, $5, $4, $3, $2, $1 }' {{data}}"
+t06_filter_str = "grep -E '^([^,]*,){2}C07,|^id,' {{data}}"
+t07_filter_regex = '''grep -E '^id,|^([^,]*,){8}[a-z]+\.[a-z]+@example\.(org|net),' {{data}}'''
+t09_sort_num = "sh -c '{ head -n 1 {{data}}; tail -n +2 {{data}} | sort {{par}}-t, -k5,5gr; }'"
+t10_sort_multi = "sh -c '{ head -n 1 {{data}}; tail -n +2 {{data}} | sort {{par}}-t, -k3,3 -k4,4nr; }'"
+t11_topn = "sh -c '{ head -n 1 {{data}}; tail -n +2 {{data}} | sort {{par}}-t, -k1,1nr | head -n 10; }'"
+t15_distinct = "sh -c 'echo name; tail -n +2 {{data}} | cut -d, -f8 | sort {{par}}-u'"
+t16_join_small = "bash -c 'echo id,key,label; join -t, -1 2 -2 1 -o 1.1,1.2,2.2 <(tail -n +2 {{data}} | sort {{par}}-t, -k2,2) <(tail -n +2 {{lookup_small}} | sort {{par}}-t, -k1,1)'"
+t17_join_large = "bash -c 'echo id,key,weight; join -t, -1 2 -2 1 -o 1.1,1.2,2.2 <(tail -n +2 {{data}} | sort {{par}}-t, -k2,2) <(tail -n +2 {{keys}} | sort {{par}}-t, -k1,1)'"
+t19_na_filter = "grep -Ev '^([^,]*,){5},' {{data}}"

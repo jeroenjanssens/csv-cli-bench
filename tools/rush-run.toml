@@ -1,0 +1,34 @@
+name = "rush-run"
+display = "rush run"
+url = "https://rush.jeroenjanssens.com"
+version = "rush --version"
+# R is single-threaded; readr reads with several threads (vroom).
+multithreaded = true
+
+[single]
+env = { VROOM_THREADS = "1" }
+
+# The first file is `df`, all files are in `dfs`. Reads with readr, writes CSV.
+[tasks]
+t00_one = "rush run '1'"
+t01_count = "rush run 'nrow(df)' {{data}}"
+t02_head = "rush run 'head(df, 10)' {{data}}"
+t03_select = "rush run 'dplyr::select(df, id, email)' {{data}}"
+t04_reorder = "rush run 'dplyr::select(df, flag, date, email, name, s_na, v_na, v_float, v_int, category, key, id)' {{data}}"
+t05_filter_num = "rush run 'dplyr::filter(df, v_float > 50, v_int < 10)' {{data}}"
+t06_filter_str = "rush run 'dplyr::filter(df, category == \"C07\")' {{data}}"
+t07_filter_regex = '''rush run 'dplyr::filter(df, grepl("^[a-z]+\\.[a-z]+@example\\.(org|net)$", email))' {{data}}'''
+t08_derive = "rush run 'dplyr::mutate(df, product = v_int * v_float)' {{data}}"
+t09_sort_num = "rush run 'dplyr::arrange(df, dplyr::desc(v_float))' {{data}}"
+t10_sort_multi = "rush run 'dplyr::arrange(df, category, dplyr::desc(v_int))' {{data}}"
+t11_topn = "rush run 'dplyr::slice_max(df, id, n = 10)' {{data}}"
+t12_agg = "rush run 'dplyr::summarise(df, sum_v_int = sum(v_int), mean_v_float = mean(v_float))' {{data}}"
+t13_groupby_low = "rush run 'dplyr::summarise(df, n = dplyr::n(), sum_v_int = sum(v_int), mean_v_float = mean(v_float), .by = category)' {{data}}"
+t14_groupby_high = "rush run 'dplyr::summarise(df, n = dplyr::n(), sum_v_int = sum(v_int), .by = key)' {{data}}"
+t15_distinct = "rush run 'dplyr::distinct(df, name)' {{data}}"
+t16_join_small = "rush run 'dplyr::inner_join(dfs[[1]], dfs[[2]], by = \"key\") |> dplyr::select(id, key, label)' {{data}} {{lookup_small}}"
+t17_join_large = "rush run 'dplyr::inner_join(dfs[[1]], dfs[[2]], by = \"key\") |> dplyr::select(id, key, weight)' {{data}} {{keys}}"
+t18_na_count = "rush run 'dplyr::summarise(df, na_v_na = sum(is.na(v_na)), na_s_na = sum(is.na(s_na)))' {{data}}"
+t19_na_filter = "rush run 'dplyr::filter(df, !is.na(v_na))' {{data}}"
+t20_na_fill = "rush run 'dplyr::mutate(df, v_na = dplyr::coalesce(v_na, 0))' {{data}}"
+t21_na_mean = "rush run 'dplyr::summarise(df, mean_v_na = mean(v_na, na.rm = TRUE))' {{data}}"

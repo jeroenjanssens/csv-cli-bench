@@ -11,7 +11,25 @@ pre = ""
 vars = { pre = "SET threads = 1; " }
 
 [tasks]
-t00_one = 'duckdb -csv -c "{{pre}}SELECT 1 AS one"'
-t01_count = "duckdb -csv -c \"{{pre}}SELECT count(*) AS n FROM '{{data}}'\""
-t05_filter_num = "duckdb -csv -c \"{{pre}}SELECT * FROM '{{data}}' WHERE v_float > 50 AND v_int < 10\""
-t13_groupby_low = "duckdb -csv -c \"{{pre}}SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM '{{data}}' GROUP BY category\""
+t00_one = '''duckdb -csv -c "{{pre}}SELECT 1 AS one"'''
+t01_count = '''duckdb -csv -c "{{pre}}SELECT count(*) AS n FROM '{{data}}'"'''
+t02_head = '''duckdb -csv -c "{{pre}}SELECT * FROM '{{data}}' LIMIT 10"'''
+t03_select = '''duckdb -csv -c "{{pre}}SELECT id, email FROM '{{data}}'"'''
+t04_reorder = '''duckdb -csv -c "{{pre}}SELECT flag, date, email, name, s_na, v_na, v_float, v_int, category, key, id FROM '{{data}}'"'''
+t05_filter_num = '''duckdb -csv -c "{{pre}}SELECT * FROM '{{data}}' WHERE v_float > 50 AND v_int < 10"'''
+t06_filter_str = '''duckdb -csv -c "{{pre}}SELECT * FROM '{{data}}' WHERE category = 'C07'"'''
+t07_filter_regex = '''duckdb -csv -c "{{pre}}SELECT * FROM '{{data}}' WHERE regexp_matches(email, '^[a-z]+\.[a-z]+@example\.(org|net)$')"'''
+t08_derive = '''duckdb -csv -c "{{pre}}SELECT *, v_int * v_float AS product FROM '{{data}}'"'''
+t09_sort_num = '''duckdb -csv -c "{{pre}}SELECT * FROM '{{data}}' ORDER BY v_float DESC"'''
+t10_sort_multi = '''duckdb -csv -c "{{pre}}SELECT * FROM '{{data}}' ORDER BY category, v_int DESC"'''
+t11_topn = '''duckdb -csv -c "{{pre}}SELECT * FROM '{{data}}' ORDER BY id DESC LIMIT 10"'''
+t12_agg = '''duckdb -csv -c "{{pre}}SELECT sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM '{{data}}'"'''
+t13_groupby_low = '''duckdb -csv -c "{{pre}}SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM '{{data}}' GROUP BY category"'''
+t14_groupby_high = '''duckdb -csv -c "{{pre}}SELECT key, count(*) AS n, sum(v_int) AS sum_v_int FROM '{{data}}' GROUP BY key"'''
+t15_distinct = '''duckdb -csv -c "{{pre}}SELECT DISTINCT name FROM '{{data}}'"'''
+t16_join_small = '''duckdb -csv -c "{{pre}}SELECT d.id, d.key, l.label FROM '{{data}}' AS d JOIN '{{lookup_small}}' AS l ON d.key = l.key"'''
+t17_join_large = '''duckdb -csv -c "{{pre}}SELECT d.id, d.key, k.weight FROM '{{data}}' AS d JOIN '{{keys}}' AS k ON d.key = k.key"'''
+t18_na_count = '''duckdb -csv -c "{{pre}}SELECT count(*) - count(v_na) AS na_v_na, count(*) - count(s_na) AS na_s_na FROM '{{data}}'"'''
+t19_na_filter = '''duckdb -csv -c "{{pre}}SELECT * FROM '{{data}}' WHERE v_na IS NOT NULL"'''
+t20_na_fill = '''duckdb -csv -c "{{pre}}SELECT * REPLACE (coalesce(v_na, 0) AS v_na) FROM '{{data}}'"'''
+t21_na_mean = '''duckdb -csv -c "{{pre}}SELECT avg(v_na) AS mean_v_na FROM '{{data}}'"'''

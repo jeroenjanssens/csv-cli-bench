@@ -1,0 +1,36 @@
+name = "rush-sql"
+display = "rush sql"
+url = "https://rush.jeroenjanssens.com"
+version = "rush --version"
+# DuckDB through R: each file becomes a relation named after its base name.
+multithreaded = true
+
+[vars]
+pre = ""
+
+[single]
+vars = { pre = "SET threads = 1; " }
+
+[tasks]
+t00_one = '''rush sql "{{pre}}SELECT 1 AS one"'''
+t01_count = '''rush sql "{{pre}}SELECT count(*) AS n FROM {{table}}" {{data}}'''
+t02_head = '''rush sql "{{pre}}SELECT * FROM {{table}} LIMIT 10" {{data}}'''
+t03_select = '''rush sql "{{pre}}SELECT id, email FROM {{table}}" {{data}}'''
+t04_reorder = '''rush sql "{{pre}}SELECT flag, date, email, name, s_na, v_na, v_float, v_int, category, key, id FROM {{table}}" {{data}}'''
+t05_filter_num = '''rush sql "{{pre}}SELECT * FROM {{table}} WHERE v_float > 50 AND v_int < 10" {{data}}'''
+t06_filter_str = '''rush sql "{{pre}}SELECT * FROM {{table}} WHERE category = 'C07'" {{data}}'''
+t07_filter_regex = '''rush sql "{{pre}}SELECT * FROM {{table}} WHERE regexp_matches(email, '^[a-z]+\.[a-z]+@example\.(org|net)$')" {{data}}'''
+t08_derive = '''rush sql "{{pre}}SELECT *, v_int * v_float AS product FROM {{table}}" {{data}}'''
+t09_sort_num = '''rush sql "{{pre}}SELECT * FROM {{table}} ORDER BY v_float DESC" {{data}}'''
+t10_sort_multi = '''rush sql "{{pre}}SELECT * FROM {{table}} ORDER BY category, v_int DESC" {{data}}'''
+t11_topn = '''rush sql "{{pre}}SELECT * FROM {{table}} ORDER BY id DESC LIMIT 10" {{data}}'''
+t12_agg = '''rush sql "{{pre}}SELECT sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM {{table}}" {{data}}'''
+t13_groupby_low = '''rush sql "{{pre}}SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM {{table}} GROUP BY category" {{data}}'''
+t14_groupby_high = '''rush sql "{{pre}}SELECT key, count(*) AS n, sum(v_int) AS sum_v_int FROM {{table}} GROUP BY key" {{data}}'''
+t15_distinct = '''rush sql "{{pre}}SELECT DISTINCT name FROM {{table}}" {{data}}'''
+t16_join_small = '''rush sql "{{pre}}SELECT d.id, d.key, l.label FROM {{table}} AS d JOIN lookup_small AS l ON d.key = l.key" {{data}} {{lookup_small}}'''
+t17_join_large = '''rush sql "{{pre}}SELECT d.id, d.key, k.weight FROM {{table}} AS d JOIN {{keys_table}} AS k ON d.key = k.key" {{data}} {{keys}}'''
+t18_na_count = '''rush sql "{{pre}}SELECT count(*) - count(v_na) AS na_v_na, count(*) - count(s_na) AS na_s_na FROM {{table}}" {{data}}'''
+t19_na_filter = '''rush sql "{{pre}}SELECT * FROM {{table}} WHERE v_na IS NOT NULL" {{data}}'''
+t20_na_fill = '''rush sql "{{pre}}SELECT * REPLACE (coalesce(v_na, 0) AS v_na) FROM {{table}}" {{data}}'''
+t21_na_mean = '''rush sql "{{pre}}SELECT avg(v_na) AS mean_v_na FROM {{table}}" {{data}}'''

@@ -449,6 +449,32 @@ No open decisions remain.
   (`report/dashboard.qmd`). It has three pages: overview (scaling, heat
   table, startup), every run, and every command with its status.
 
+**Milestone 2, in progress (2026-12-02):**
+
+- All 22 tasks, with references in DuckDB and Polars. Ties in sorts are
+  allowed (`order_by`); means need 5 significant digits (`rel_tol`); a
+  scalar result may lack a header.
+- Tools:
+  - DuckDB, Polars CLI, Miller
+  - csvkit 2.2.0 (uv tool, dated)
+  - xsv 0.13.0 (built from source with Rust 1.100.1)
+  - four AWKs: gawk 5.3.2, mawk 1.3.4-20260129 and One True AWK
+    2025-08-04 (Ubuntu snapshot 2026-12-01), and GoAWK 1.32.0
+  - rush 0.3.0 run and sql (R 4.6.2, ir 0.4.1, packages as of
+    2026-12-01)
+  - a Unix pipeline entry (coreutils, grep, sort, join)
+- The AWKs share one set of programs (`tools/_base/awk.toml`).
+- A task a tool can't do idiomatically is unsupported. For example, xsv
+  has no numeric filter or group-by, and AWK has no sort.
+- Pipelines run as `sh -c '…'`, so the shell startup counts.
+- `t00` for tools that can't print 1 without input (xsv): count the rows of
+  a one-row file.
+- Messy-CSV check: 8 quirk files (`datagen/messy.py`) and 6 tasks,
+  validated, not timed (`just messy`).
+- Report reworked for many tools: a ranked heat table of every tool and
+  task, per-tool small multiples (highlight against gray), and a pass/fail
+  matrix for messy CSV. No per-tool hues past eight tools.
+
 **Changes from the plan:**
 
 - **Output:** timed runs send output through a pipe (`--output=pipe`)
@@ -476,5 +502,11 @@ No open decisions remain.
   medians and show every run.
 - Polars CLI uses about 58 MiB of memory just to print 1, and DuckDB
   about 76 MiB; Miller uses 27 MiB.
+- `ir` bootstraps pak from source on Linux (its tooling repo is PPM
+  "latest" without the Linux binary path), so the image needs a compiler
+  and libcurl headers. The R packages themselves come as binaries, except
+  DuckDB on arm64, which compiles from source (long; `MAKEFLAGS=-j`).
+- rig and uv's static (musl) builds can't resolve DNS in colima's VM. The
+  image uses glibc builds, and R from Posit's .deb.
 - Quarto dashboards can't run an OJS cell of the form `x = ({...})`. Use
   a block (`x = { return {...} }`) instead.
