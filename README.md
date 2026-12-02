@@ -5,24 +5,33 @@ See [PLAN.md](PLAN.md) for the design and the methodology.
 
 ## Results so far
 
-> **Development run.** Three tools, up to 100k rows, on a laptop (Apple M4
-> Pro, colima VM with 4 CPUs). These numbers are for testing the harness, not
-> for drawing conclusions.
+> **Development run.** 12 tools, up to 100,000 rows, 2 rounds, on Beast
+> (Intel Core i9-14900K, Ubuntu 26.04 in WSL2, rootless Podman). Larger
+> sizes and the other tools come next. These numbers test the harness;
+> don't draw conclusions from them yet.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="report/figures/scaling-dark.png">
-  <img alt="Line charts: wall-clock time against rows for each tool, one panel per task" src="report/figures/scaling-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="report/figures/relative-dark.png">
+  <img alt="Heat table: for every tool and task, how many times slower than the fastest tool" src="report/figures/relative-light.png">
 </picture>
 
 <!-- results:start -->
-Median wall-clock time, default threads, fastest in bold. From [`results/jeroenjanssens-t4jw/20261202T100046Z`](results/jeroenjanssens-t4jw/20261202T100046Z).
+Median wall-clock time with default threads, at 100K rows (Return 1 reads no data). Fastest in bold, – = not supported. Tools ranked as in the heat table. From [`results/beast/20261202T121737Z`](results/beast/20261202T121737Z).
 
-| Task | DuckDB | Polars CLI | Miller |
-|---|---:|---:|---:|
-| Return the value 1 | 14.2 ms | **3.32 ms** | 9.01 ms |
-| Count the rows (100K rows) | 57.1 ms | **9.88 ms** | 39.9 ms |
-| Filter rows with a numeric condition (100K rows) | 79.7 ms | **20.9 ms** | 51.3 ms |
-| Group by a low-cardinality column (100K rows) | 58.5 ms | **17.9 ms** | 54.9 ms |
+| Tool | Return 1 | Count | Filter, numeric | Sort, numeric | Group by, 20 groups | Join, small |
+|---|---:|---:|---:|---:|---:|---:|
+| mawk | 0.389 ms | **1.58 ms** | **21.1 ms** | – | 21.9 ms | **17.7 ms** |
+| Polars CLI | 8.75 ms | 12.6 ms | 22.4 ms | **41.4 ms** | **19.6 ms** | 20.7 ms |
+| Unix pipeline | 1.1 ms | 2.57 ms | – | 42.6 ms | – | 52.2 ms |
+| xsv | 1.72 ms | 9.33 ms | – | 119 ms | – | 22.1 ms |
+| GoAWK | 0.98 ms | 22 ms | 33.1 ms | – | 38 ms | 29.9 ms |
+| One True AWK | **0.386 ms** | 14.7 ms | 44 ms | – | 55.6 ms | 52.4 ms |
+| GNU Awk | 0.648 ms | 11.8 ms | 48.2 ms | – | 53.6 ms | 32.1 ms |
+| Miller | 10.9 ms | 45.5 ms | 45.1 ms | 175 ms | 55.2 ms | 54.7 ms |
+| DuckDB | 25.4 ms | 62.5 ms | 79.8 ms | 168 ms | 68.1 ms | 69.1 ms |
+| rush run | 559 ms | 860 ms | 1.12 s | 1.11 s | 916 ms | 1.12 s |
+| rush sql | 836 ms | 924 ms | 1.16 s | 1.16 s | 959 ms | 1.08 s |
+| csvkit | 748 ms | 363 ms | 13.1 s | 12.3 s | 12.9 s | 12.9 s |
 <!-- results:end -->
 
 <details><summary>More figures</summary>
@@ -33,18 +42,23 @@ Median wall-clock time, default threads, fastest in bold. From [`results/jeroenj
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="report/figures/relative-dark.png">
-  <img alt="Heat table: times slower than the fastest tool per task" src="report/figures/relative-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="report/figures/messy-dark.png">
+  <img alt="Pass/fail matrix: which tools answer correctly on CSV files with quoted commas, embedded newlines and other quirks" src="report/figures/messy-light.png">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="report/figures/scaling-dark.png">
+  <img alt="Small multiples: time to count rows against the number of rows, one panel per tool" src="report/figures/scaling-light.png">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="report/figures/threads-dark.png">
-  <img alt="Dot plot: default threads vs one thread per tool and task" src="report/figures/threads-light.png">
+  <img alt="Dot plot: default threads against one thread, per multi-threaded tool and task" src="report/figures/threads-light.png">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="report/figures/memory-dark.png">
-  <img alt="Line charts: peak memory against rows for each tool" src="report/figures/memory-light.png">
+  <img alt="Small multiples: peak memory when sorting against the number of rows, one panel per tool" src="report/figures/memory-light.png">
 </picture>
 
 </details>
