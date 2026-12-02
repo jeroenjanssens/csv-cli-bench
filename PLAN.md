@@ -475,6 +475,25 @@ No open decisions remain.
   task, per-tool small multiples (highlight against gray), and a pass/fail
   matrix for messy CSV. No per-tool hues past eight tools.
 
+**Milestone 3, validated (2026-12-02):** 25 tools pass validation on Beast
+(1,000 rows): every supported task is correct, except frawk's t20.
+
+- New tools: qsv 30.0.0, xan 0.61.0, clickhouse-local 26.9, DataFusion CLI
+  56.0.0, SQLite CLI 3.46.1, zsv 1.4.4, csvtk 0.39.0, Nushell 0.117.0,
+  trdsql 1.2.3, q 3.1.6, csvq 1.18.1, frawk 0.4.8, GNU datamash 1.9.
+- Deferred: sq (keeps sources in a config file) and VisiData (batch mode
+  replays command logs).
+- Notes per tool, kept in the tool files:
+  - frawk: built without LLVM, runs with its interpreter, has a
+    precedence bug and ignores field assignments.
+  - clickhouse: needs `--format_csv_null_representation ''`, or it writes
+    NULL as `\N`.
+  - q: an x86-64-only binary; NULL in numeric columns but `''` in text
+    columns.
+  - trdsql: everything is text, and REGEXP needs the `sqlite3_ext` driver.
+  - datamash: an empty field is an error even with `--narm`.
+  - Nushell: an empty field is `""`.
+
 **Changes from the plan:**
 
 - **Output:** timed runs send output through a pipe (`--output=pipe`)

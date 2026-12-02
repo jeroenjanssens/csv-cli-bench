@@ -3,7 +3,12 @@ display = "frawk"
 url = "https://github.com/ezrosent/frawk"
 version = "frawk --version"
 # Unmaintained (last release 2023). Single-threaded unless asked (-p).
-# Built without its LLVM backend, so it compiles programs with Cranelift.
+# Built without its LLVM backend (it needs LLVM 12), so it compiles programs
+# with Cranelift, and that backend panics on almost every program here. So
+# frawk runs with its interpreter (-B interp), its slowest backend. It also
+# concatenates before it divides (`s "," t / n` prints only the quotient)
+# and, in this mode, ignores assignments to fields: t20 is wrong. The shared
+# programs avoid the precedence bug.
 multithreaded = false
 base = "awk"
-vars = { awk = "frawk -i csv" }
+vars = { awk = "frawk -B interp -i csv" }

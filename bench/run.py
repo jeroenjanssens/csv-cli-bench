@@ -139,6 +139,9 @@ def validate(cell: Cell, task: dict, data: Path, refs: dict, args, cpu: int) -> 
         except subprocess.TimeoutExpired:
             cell.status, cell.detail = "timeout", f"over {args.timeout} s"
             return
+        except OSError as e:  # not installed, not executable, ...
+            cell.status, cell.detail = "error", f"could not run {argv[0]}: {e}"
+            return
         cell.validation_seconds = time.perf_counter() - start
         if proc.returncode in (-9, 137):
             cell.status, cell.detail = "oom", "killed (SIGKILL), most likely the memory limit"

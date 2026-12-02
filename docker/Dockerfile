@@ -25,6 +25,8 @@ RUN /build/fetch.sh /build/tools.lock /opt/tools/bin "${TARGETARCH}" \
 
 # ---- Built from source: tools without (current) release binaries ------------
 FROM ${RUST} AS rust
+# make: frawk's jemalloc builds with it.
+RUN apt-get update && apt-get install -y --no-install-recommends make && rm -rf /var/lib/apt/lists/*
 # xsv 0.13.0 (2018) with its own Cargo.lock; there is no arm64 release binary.
 RUN cargo install xsv --version 0.13.0 --locked --root /opt/rust
 # frawk: no release binaries. Without its LLVM backend (it needs an old LLVM);
@@ -53,13 +55,12 @@ ENV UV_PYTHON_INSTALL_DIR=/opt/python \
     UV_LINK_MODE=copy \
     UV_NO_CACHE=1
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates git \
+ && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml uv.lock .python-version /build/
 RUN cd /build && uv python install "${UV_PYTHON}" && uv sync --locked --no-install-project
 RUN uv tool install --exclude-newer "${PACKAGES_DATE}" csvkit==2.2.0 \
- && uv tool install --exclude-newer "${PACKAGES_DATE}" visidata==3.5 \
- && uv tool install --exclude-newer "${PACKAGES_DATE}" "q-text-as-data @ git+https://github.com/harelba/q@a6617e45bea57ce437ae5f1a64ae1d2e9fb585ae"
+ && uv tool install --exclude-newer "${PACKAGES_DATE}" visidata==3.5
 
 # ---- Final image ------------------------------------------------------------
 FROM ${UBUNTU}
@@ -70,7 +71,7 @@ ARG PACKAGES_DATE
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
  && apt-get update --snapshot "${SNAPSHOT}" \
  && apt-get install -y --no-install-recommends --snapshot "${SNAPSHOT}" \
-      gawk mawk original-awk curl sqlite3 datamash \
+      gawk mawk original-awk curl sqlite3 datamash libwayland-client0 \
       build-essential pkg-config libcurl4-openssl-dev libssl-dev \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=fetch /opt/r/*.deb /tmp/r/

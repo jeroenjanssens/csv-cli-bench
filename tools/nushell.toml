@@ -5,7 +5,8 @@ version = "nu --version"
 # Table commands run on one thread (par-each is the exception).
 multithreaded = false
 
-# `open` infers column types; `to csv` writes the result.
+# `open` infers column types; `to csv` writes the result. An empty field is
+# an empty string, not null.
 [tasks]
 t00_one = "nu -c '1'"
 t01_count = "nu -c 'open {{data}} | length'"
@@ -14,7 +15,7 @@ t03_select = "nu -c 'open {{data}} | select id email | to csv'"
 t04_reorder = "nu -c 'open {{data}} | select flag date email name s_na v_na v_float v_int category key id | to csv'"
 t05_filter_num = "nu -c 'open {{data}} | where v_float > 50 and v_int < 10 | to csv'"
 t06_filter_str = "nu -c 'open {{data}} | where category == \"C07\" | to csv'"
-t07_filter_regex = '''nu -c 'open {{data}} | where email =~ "^[a-z]+\.[a-z]+@example\.(org|net)$" | to csv' '''
+t07_filter_regex = '''nu -c "open {{data}} | where email =~ '^[a-z]+\.[a-z]+@example\.(org|net)$' | to csv"'''
 t08_derive = "nu -c 'open {{data}} | insert product {|r| $r.v_int * $r.v_float } | to csv'"
 t09_sort_num = "nu -c 'open {{data}} | sort-by v_float --reverse | to csv'"
 t11_topn = "nu -c 'open {{data}} | sort-by id --reverse | first 10 | to csv'"
@@ -24,7 +25,7 @@ t14_groupby_high = "nu -c 'open {{data}} | group-by key --to-table | each {|g| {
 t15_distinct = "nu -c 'open {{data}} | get name | uniq | wrap name | to csv'"
 t16_join_small = "nu -c 'open {{data}} | join (open {{lookup_small}}) key | select id key label | to csv'"
 t17_join_large = "nu -c 'open {{data}} | join (open {{keys}}) key | select id key weight | to csv'"
-t18_na_count = "nu -c 'let d = open {{data}}; [{na_v_na: ($d | where v_na == null | length), na_s_na: ($d | where s_na == null | length)}] | to csv'"
-t19_na_filter = "nu -c 'open {{data}} | where v_na != null | to csv'"
-t20_na_fill = "nu -c 'open {{data}} | default 0 v_na | to csv'"
-t21_na_mean = "nu -c 'open {{data}} | where v_na != null | get v_na | math avg'"
+t18_na_count = "nu -c 'let d = open {{data}}; [{na_v_na: ($d | where v_na == \"\" | length), na_s_na: ($d | where s_na == \"\" | length)}] | to csv'"
+t19_na_filter = "nu -c 'open {{data}} | where v_na != \"\" | to csv'"
+t20_na_fill = "nu -c 'open {{data}} | update v_na {|r| if $r.v_na == \"\" { 0 } else { $r.v_na } } | to csv'"
+t21_na_mean = "nu -c 'open {{data}} | where v_na != \"\" | get v_na | math avg'"

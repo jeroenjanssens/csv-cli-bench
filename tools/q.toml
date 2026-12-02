@@ -2,7 +2,9 @@ name = "q"
 display = "q"
 url = "https://harelba.github.io/q/"
 version = "q --version"
-# No release since 2021. SQLite underneath; q infers column types.
+# No release since 2021. SQLite underneath; q infers column types. A missing
+# value is NULL in a numeric column but '' in a text column.
+# The standalone binary is x86-64 only, so q is missing from the arm64 image.
 multithreaded = false
 
 [tasks]
@@ -24,7 +26,7 @@ t14_groupby_high = '''q -H -d , -O "SELECT key, count(*) AS n, sum(v_int) AS sum
 t15_distinct = '''q -H -d , -O "SELECT DISTINCT name FROM {{data}}"'''
 t16_join_small = '''q -H -d , -O "SELECT d.id, d.key, l.label FROM {{data}} AS d JOIN {{lookup_small}} AS l ON d.key = l.key"'''
 t17_join_large = '''q -H -d , -O "SELECT d.id, d.key, k.weight FROM {{data}} AS d JOIN {{keys}} AS k ON d.key = k.key"'''
-t18_na_count = '''q -H -d , -O "SELECT count(*) - count(v_na) AS na_v_na, count(*) - count(s_na) AS na_s_na FROM {{data}}"'''
+t18_na_count = '''q -H -d , -O "SELECT count(*) - count(v_na) AS na_v_na, count(*) - count(NULLIF(s_na, '')) AS na_s_na FROM {{data}}"'''
 t19_na_filter = '''q -H -d , -O "SELECT * FROM {{data}} WHERE v_na IS NOT NULL"'''
 t20_na_fill = '''q -H -d , -O "SELECT id, key, category, v_int, v_float, coalesce(v_na, 0) AS v_na, s_na, name, email, date, flag FROM {{data}}"'''
 t21_na_mean = '''q -H -d , -O "SELECT avg(v_na) AS mean_v_na FROM {{data}}"'''

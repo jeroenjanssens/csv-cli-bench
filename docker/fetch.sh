@@ -18,11 +18,13 @@ while IFS="$(printf '\t')" read -r name version _ sha binary url; do
   fi
   mkdir "$work/x"
   case "$file" in
-    *.tar.gz) tar -xzf "$file" -C "$work/x" ;;
+    *.tar.gz|*.tgz) tar -xzf "$file" -C "$work/x" ;;
     *.whl|*.zip) unzip -q "$file" -d "$work/x" ;;
-    *) cp "$file" "$work/x/$binary" ;;
+    *) cp "$file" "$work/x/$binary" ;;  # a bare executable
   esac
-  found=$(find "$work/x" -type f -name "$binary" | head -n 1)
+  # Prefer */bin/<binary>: archives can hold other files with the same name.
+  found=$(find "$work/x" -type f -path "*/bin/$binary" | head -n 1)
+  [ -n "$found" ] || found=$(find "$work/x" -type f -name "$binary" | head -n 1)
   [ -n "$found" ] || { echo "no $binary in $url" >&2; exit 1; }
   install -m 0755 "$found" "$bindir/$binary"
   echo "$name $version -> $bindir/$binary"
