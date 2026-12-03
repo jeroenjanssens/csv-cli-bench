@@ -1,6 +1,6 @@
 name = "coreutils"
 display = "Unix pipeline"
-url = "https://www.gnu.org/software/coreutils/"
+url = "https://github.com/uutils/coreutils"
 version = "sort --version"
 # GNU sort uses several threads for large inputs.
 multithreaded = true
@@ -13,7 +13,9 @@ vars = { par = "--parallel=1 " }
 par = ""
 
 # The classic Unix tools (head, cut, grep, sort, join, uniq, wc), with awk only
-# where nothing else will do. None of them understands CSV quoting: they are
+# where nothing else will do. On Ubuntu 26.04 head, cut, sort, join and wc are
+# uutils coreutils (the Rust rewrite, rust-coreutils 0.10.0); grep is GNU grep.
+# None of them understands CSV quoting: they are
 # correct on the clean benchmark data only (see the messy-CSV check).
 # LC_ALL=C for byte-order sorting. Sorting keeps the header line on top.
 [tasks]

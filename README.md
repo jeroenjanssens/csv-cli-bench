@@ -105,17 +105,30 @@ Results go to `results/<host>/<timestamp>/`:
 | `measurements.parquet` | every timed run in one table |
 | `summary.csv` | medians per cell and the ratio to the fastest tool |
 
-## Figures and dashboard
+## Results site and figures
 
 ```sh
-just report         # figures in report/figures (light and dark), the table above, the dashboard data
-just serve          # render the interactive dashboard and open it at http://localhost:8000/dashboard.html
+just report         # figures in report/figures (light and dark), the table above, site/data.json
+just serve          # the results site at http://localhost:8000
 ```
 
-The figures use plotnine and the dashboard uses Quarto with Observable JS.
-Both need [`uv`](https://docs.astral.sh/uv/) and, for the dashboard,
-[Quarto](https://quarto.org) on the host. They only read the committed
-results, so they don't need the container.
+The site (`site/`) is static HTML with Observable Plot and d3 (vendored,
+pinned in `site/vendor/`). It has five views:
+
+- **Overview:** a ranking with coverage, startup and messy-CSV scores,
+  and every tool on every task.
+- **Tasks:** one page per task, with its spec, medians with 95% confidence
+  intervals, every individual run, scaling, and every tool's command.
+- **Tools:** one page per tool, with its version, notes, per-task results
+  and threads.
+- **Correctness:** validation and the messy-CSV check.
+- **About:** the full setup, and how to reproduce it.
+
+The URL holds the scenario (size, threads, metric), so every view can be
+linked.
+
+The figures use plotnine. Both need [`uv`](https://docs.astral.sh/uv/) on
+the host, and only read the committed results.
 
 ## How it works
 

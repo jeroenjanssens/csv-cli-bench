@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>csv-cli-bench: command-line tools for CSV, benchmarked</title>
+  <meta name="description" content="A reproducible benchmark of 25 command-line tools for CSV files: 22 tasks, validated answers, medians with confidence intervals, and every command and run.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#/overview">csv-cli-bench</a>
+    <nav aria-label="Sections">
+      <a href="#/overview" data-view="overview">Overview</a>
+      <a href="#/task" data-view="task">Tasks</a>
+      <a href="#/tool" data-view="tool">Tools</a>
+      <a href="#/correctness" data-view="correctness">Correctness</a>
+      <a href="#/about" data-view="about">About</a>
+    </nav>
+    <a class="repo" href="https://github.com/jeroenjanssens/csv-cli-bench">GitHub</a>
+  </header>
+
+  <div class="banner" role="note">
+    <strong>Preliminary results.</strong> A development run (sizes up to 100,000 rows, 2 rounds) on one machine.
+    The full run, up to 100 million rows, comes later. Please don't quote these numbers as final.
+  </div>
+
+  <section class="scenario" aria-label="Scenario">
+    <label>Rows <select id="size"></select></label>
+    <fieldset class="seg" id="mode">
+      <legend>Threads</legend>
+      <label><input type="radio" name="mode" value="multi"> Default</label>
+      <label><input type="radio" name="mode" value="single"> One thread</label>
+    </fieldset>
+    <fieldset class="seg" id="metric">
+      <legend>Metric</legend>
+      <label><input type="radio" name="metric" value="wall"> Wall time</label>
+      <label><input type="radio" name="metric" value="cpu"> CPU time</label>
+      <label><input type="radio" name="metric" value="rss"> Peak memory</label>
+    </fieldset>
+    <p class="setup" id="setup"></p>
+  </section>
+
+  <main id="view" tabindex="-1"></main>
+
+  <footer>
+    <p>Every number is the median of all timed runs, with a 95% confidence interval. Only answers that passed
+      validation are timed. <a href="#/about">How this was measured</a> ·
+      <a href="data.json">Download the data</a> ·
+      <a href="https://github.com/jeroenjanssens/csv-cli-bench">Reproduce it</a></p>
+  </footer>
+
+  <div id="tooltip" role="tooltip" hidden></div>
+  <script src="vendor/d3.min.js"></script>
+  <script src="vendor/plot.umd.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

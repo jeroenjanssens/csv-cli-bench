@@ -1,8 +1,8 @@
 """Static figures for the README and the blog post, in light and dark.
 
 Usage: uv run --group report python -m report.figures [results/<host>/<stamp>]
-Writes report/figures/<name>-{light,dark}.png, exports the dashboard data,
-and refreshes the results table in README.md.
+Writes report/figures/<name>-{light,dark}.png and refreshes the results table
+in README.md. The results site is built by report/site.py.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from plotnine import (
 
 from mizani.bounds import squish
 
-from report.data import ROOT, export, latest_messy, latest_run, load, load_messy, task_titles
+from report.data import ROOT, latest_messy, latest_run, load, load_messy, task_titles
 from report.style import ACCENT, BLUE_RAMP, INK, STATUS, TOOL_ORDER, bench_theme, label
 
 FIG = ROOT / "report" / "figures"
@@ -307,7 +307,6 @@ def main(argv: list[str]) -> int:
         for name, plot in plots.items():
             plot.save(FIG / f"{name}-{mode}.png", verbose=False)
             print(f"wrote report/figures/{name}-{mode}.png", file=sys.stderr)
-    export(run, messy_dir)
     update_readme(cells, run)
     return 0
 

@@ -43,21 +43,18 @@ bench *args:
 collect dir:
     {{run}} {{image}} python -m bench.collect "$1"
 
-# Figures (report/figures), dashboard data and the README table, from the latest run (or DIR)
+# Figures (report/figures), the README table and the site's data, from the latest run (or DIR)
 report *dir:
     uv run --group report python -m report.figures {{dir}}
+    uv run --group report python -m report.site {{dir}}
 
-# Render the interactive dashboard to report/_site/dashboard.html
-dashboard: report
-    cd report && quarto render dashboard.qmd
-
-# Serve the dashboard locally
-serve: dashboard
-    cd report/_site && python3 -m http.server 8000
+# The results site (site/): build its data and serve it at http://localhost:8000
+serve: report
+    cd site && python3 -m http.server 8000
 
 # Unit tests (on the host, with uv)
 test *args:
-    uv run --group dev pytest -q {{args}}
+    uv run --group dev --group report pytest -q {{args}}
 
 # Validate every command on small data, without timing (what CI runs)
 validate:
