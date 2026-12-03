@@ -63,7 +63,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && rm -rf /var/lib/apt/lists/*
 # Tag v1.4.4 = commit 4c746e799b252c206fc8972d7bff048f90c01ab6
 RUN curl -fsSL https://github.com/liquidaty/zsv/archive/4c746e799b252c206fc8972d7bff048f90c01ab6.tar.gz | tar xz -C /tmp \
- && cd /tmp/zsv-* && ./configure --prefix=/opt/zsv && make install
+ && cd /tmp/zsv-* && ./configure --prefix=/opt/zsv \
+ # zsv takes its version from git, and an archive has none: give it the tag's.
+ && make install VERSION=1.4.4
 
 # ---- Python: the harness environment (uv.lock) and Python tools --------------
 FROM ${UBUNTU} AS python

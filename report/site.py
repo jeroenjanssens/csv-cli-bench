@@ -146,6 +146,10 @@ def build(run: Path) -> dict:
             "notes": tool_notes(tool_dir / f"{t}.toml"), "known_wrong": spec.get("known_wrong", []),
         })
 
+    for t in tools:  # a pin the tool doesn't confirm is worth knowing about
+        if t["version"] not in (t["version_output"] or ""):
+            print(f"warning: {t['id']} is pinned at {t['version']}, but reports {t['version_output']!r}", file=sys.stderr)
+
     messy_dir = latest_messy(env.get("host"))
     messy = load_messy(messy_dir).to_dicts() if messy_dir else []
     quirks = {}

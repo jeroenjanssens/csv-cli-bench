@@ -233,7 +233,8 @@ function viewOverview() {
       const w = s.gm ? Math.max(2, 100 * Math.log(Math.max(s.gm, 1.0001)) / maxLog) : 0;
       return h("tr", {},
         h("td", {class: "num muted"}, i + 1),
-        h("td", {}, h("a", {href: link("tool", t.id)}, t.label)),
+        h("td", {}, h("a", {href: link("tool", t.id)}, t.label),
+          t.url ? h("a", {href: t.url, class: "ext", title: `${t.label} website`, "aria-label": `${t.label} website`}, "↗") : null),
         h("td", {class: "muted"}, t.kind),
         h("td", {}, s.gm ? h("div", {class: "barcell"},
           h("span", {style: "min-width:3.2rem;text-align:right"}, `${fmtRatio(s.gm)}×`),
@@ -422,6 +423,8 @@ function viewTool() {
   const header = h("div", {class: "card"},
     h("h1", {}, t.label, h("span", {class: "tag"}, t.kind), t.multithreaded ? h("span", {class: "tag"}, "multi-threaded") : null),
     h("p", {class: "muted"}, `Version ${t.version}`, " · ", t.url ? h("a", {href: t.url}, t.url) : null),
+    t.version_output ? h("details", {}, h("summary", {}, "What the tool reports about itself"),
+      h("pre", {class: "sql"}, t.version_output)) : null,
     h("p", {}, `At ${state.size.toLocaleString("en-US")} rows: solves ${cov.ok} of ${dataTasks.length} tasks`,
       cov.bad ? `, fails ${cov.bad}` : "", s.gm ? `; ${fmtRatio(s.gm)}× the fastest tool on average (geometric mean).` : ".",
       ms.total ? ` Messy CSV: ${ms.pass} of ${ms.total} quirks handled.` : ""),

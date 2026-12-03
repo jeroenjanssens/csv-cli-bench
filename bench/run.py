@@ -203,8 +203,9 @@ def time_cell(cell: Cell, round_: int, outdir: Path, args, cpu: int) -> None:
 
 def environment(tools: dict[str, dict], args) -> dict:
     def sh(cmd: str) -> str:
-        try:
-            return subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30).stdout.strip()
+        try:  # some tools (q) print their version to stderr
+            p = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30)
+            return (p.stdout.strip() or p.stderr.strip())
         except Exception as e:  # noqa: BLE001
             return f"error: {e}"
 
