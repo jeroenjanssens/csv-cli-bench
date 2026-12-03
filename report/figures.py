@@ -19,6 +19,8 @@ from plotnine import (
     scale_shape_manual, scale_x_discrete, scale_x_log10, scale_y_discrete, scale_y_log10, theme,
 )
 
+from mizani.bounds import squish
+
 from report.data import ROOT, export, latest_messy, latest_run, load, load_messy, task_titles
 from report.style import ACCENT, BLUE_RAMP, INK, STATUS, TOOL_ORDER, bench_theme, label
 
@@ -94,7 +96,9 @@ def relative(cells: pl.DataFrame, env: dict, mode: str) -> ggplot:
         .otherwise(pl.col("status")).alias("label"),
         pl.when(pl.col("status") == "ok").then(pl.col("ratio_to_fastest")).alias("ratio"),
     )
-    hi = max(4.0, df["ratio"].max() or 4.0)
+    # Capped at 100x: one extreme cell would otherwise wash out the rest. Higher
+    # values get the darkest step and keep their number.
+    hi = min(100.0, max(4.0, df["ratio"].max() or 4.0))
     df = df.with_columns(
         (((pl.col("ratio").fill_null(0) > math.sqrt(hi)) == (mode == "light")) & pl.col("ratio").is_not_null())
         .alias("white_text"))
@@ -103,13 +107,13 @@ def relative(cells: pl.DataFrame, env: dict, mode: str) -> ggplot:
         ggplot(df, aes("task_short", "tool_label"))
         + geom_tile(aes(fill="ratio"), color=ink["surface"], size=1.0)
         + geom_text(aes(label="label", color="white_text"), size=7.5)
-        + scale_fill_gradientn(colors=ramp, trans="log10", limits=(1, hi), na_value=ink["empty"], guide=None)
+        + scale_fill_gradientn(colors=ramp, trans="log10", limits=(1, hi), oob=squish, na_value=ink["empty"], guide=None)
         + scale_color_manual(values={False: "#0b0b0b" if mode == "light" else ink["primary"], True: "#ffffff"}, guide=None)
         + scale_x_discrete(limits=[SHORT[t] for t in tasks])
         + scale_y_discrete(limits=[label(t) for t in reversed(order)])
         + labs(x="", y="", title=f"Times slower than the fastest tool, per task, at {fmt_rows(size)} rows",
-               subtitle="Default threads. 1 = the fastest tool for that task. – = not supported, ✗ = wrong answer. "
-                        "Tools ranked by the geometric mean over the tasks they solve.",
+               subtitle="Default threads. 1 = the fastest tool for that task; the color scale stops at 100. – = not supported, "
+                        "✗ = wrong answer. Ranked by the geometric mean over the tasks each tool solves.",
                caption=caption(env))
         + bench_theme(mode)
         + theme(figure_size=(13, 1.8 + 0.42 * len(order)), panel_grid_major=element_blank(),
@@ -151,22 +155,26 @@ def scaling(cells: pl.DataFrame, env: dict, mode: str, task: str = "t01_count", 
 
 # ---- 3. Startup overhead ----------------------------------------------------------------
 def startup(cells: pl.DataFrame, env: dict, mode: str) -> ggplot:
+    """A dot plot on a log axis: startup spans three orders of magnitude, and bars need a linear one."""
     ink = INK[mode]
     df = with_labels(cells.filter((pl.col("task") == "t00_one") & (pl.col("mode") == "multi") & (pl.col("status") == "ok")))
     df = df.with_columns((pl.col("wall_median") * 1000).alias("ms")).sort("ms", descending=True)
-    df = df.with_columns(pl.col("ms").map_elements(fmt_ms, return_dtype=pl.String).alias("text"))
+    df = df.with_columns(pl.col("ms").map_elements(fmt_ms, return_dtype=pl.String).alias("text"),
+                         pl.lit(df["ms"].min() / 1.6).alias("x0"))
+    breaks = log_breaks(df["ms"].min(), df["ms"].max())
     return (
-        ggplot(df, aes("tool_label", "ms"))
-        + geom_col(fill=ACCENT[mode], width=0.5)  # one series: one color for every bar
-        + geom_text(aes(label="text"), ha="left", nudge_y=df["ms"].max() * 0.015, color=ink["primary"], size=8.5)
-        + scale_x_discrete(limits=df["tool_label"].to_list())
-        + coord_flip(ylim=(0, df["ms"].max() * 1.15))
-        + labs(x="", y="Wall-clock time (ms)", title="Startup overhead: the time to print the value 1",
+        ggplot(df, aes("ms", "tool_label"))
+        + geom_segment(aes(x="x0", xend="ms", yend="tool_label"), color=ink["grid"], size=0.6)
+        + geom_point(fill=ACCENT[mode], color=ink["surface"], size=3, stroke=0.8)  # one series: one color
+        + geom_text(aes(label="text"), ha="left", nudge_x=0.06, color=ink["primary"], size=8)
+        + scale_x_log10(breaks=breaks, labels=lambda bs: [fmt_ms(b) for b in bs], expand=(0.02, 0, 0.12, 0))
+        + scale_y_discrete(limits=df["tool_label"].to_list())
+        + labs(x="Wall-clock time (log scale)", y="", title="Startup overhead: the time to print the value 1",
                subtitle="SELECT 1 for SQL tools, BEGIN { print 1 } for AWK, and so on. No data is read.",
                caption=caption(env))
         + bench_theme(mode)
-        + theme(figure_size=(8, 1.5 + 0.32 * len(df)), panel_grid_major_y=element_blank(),
-                axis_text_y=element_text(color=ink["primary"], size=10))
+        + theme(figure_size=(8, 1.5 + 0.26 * len(df)), panel_grid_major_y=element_blank(),
+                axis_text_y=element_text(color=ink["primary"], size=9.5))
     )
 
 

@@ -5,10 +5,10 @@ See [PLAN.md](PLAN.md) for the design and the methodology.
 
 ## Results so far
 
-> **Development run.** 12 tools, up to 100,000 rows, 2 rounds, on Beast
-> (Intel Core i9-14900K, Ubuntu 26.04 in WSL2, rootless Podman). Larger
-> sizes and the other tools come next. These numbers test the harness;
-> don't draw conclusions from them yet.
+> **Development run.** All 25 tools, 100 to 100,000 rows, 2 rounds, on Beast
+> (Intel Core i9-14900K, Ubuntu 26.04 in WSL2, rootless Podman). The 1M,
+> 10M and 100M sizes come next. At these sizes startup decides most
+> rankings, so don't draw conclusions about large files from them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="report/figures/relative-dark.png">
@@ -16,22 +16,35 @@ See [PLAN.md](PLAN.md) for the design and the methodology.
 </picture>
 
 <!-- results:start -->
-Median wall-clock time with default threads, at 100K rows (Return 1 reads no data). Fastest in bold, – = not supported. Tools ranked as in the heat table. From [`results/beast/20261202T121737Z`](results/beast/20261202T121737Z).
+Median wall-clock time with default threads, at 100K rows (Return 1 reads no data). Fastest in bold, – = not supported. Tools ranked as in the heat table. From [`results/beast/20261203T080327Z`](results/beast/20261203T080327Z).
 
 | Tool | Return 1 | Count | Filter, numeric | Sort, numeric | Group by, 20 groups | Join, small |
 |---|---:|---:|---:|---:|---:|---:|
-| mawk | 0.389 ms | **1.58 ms** | **21.1 ms** | – | 21.9 ms | **17.7 ms** |
-| Polars CLI | 8.75 ms | 12.6 ms | 22.4 ms | **41.4 ms** | **19.6 ms** | 20.7 ms |
-| Unix pipeline | 1.1 ms | 2.57 ms | – | 42.6 ms | – | 52.2 ms |
-| xsv | 1.72 ms | 9.33 ms | – | 119 ms | – | 22.1 ms |
-| GoAWK | 0.98 ms | 22 ms | 33.1 ms | – | 38 ms | 29.9 ms |
-| One True AWK | **0.386 ms** | 14.7 ms | 44 ms | – | 55.6 ms | 52.4 ms |
-| GNU Awk | 0.648 ms | 11.8 ms | 48.2 ms | – | 53.6 ms | 32.1 ms |
-| Miller | 10.9 ms | 45.5 ms | 45.1 ms | 175 ms | 55.2 ms | 54.7 ms |
-| DuckDB | 25.4 ms | 62.5 ms | 79.8 ms | 168 ms | 68.1 ms | 69.1 ms |
-| rush run | 559 ms | 860 ms | 1.12 s | 1.11 s | 916 ms | 1.12 s |
-| rush sql | 836 ms | 924 ms | 1.16 s | 1.16 s | 959 ms | 1.08 s |
-| csvkit | 748 ms | 363 ms | 13.1 s | 12.3 s | 12.9 s | 12.9 s |
+| xan | 2.85 ms | 4.28 ms | 14.6 ms | 91.6 ms | **18.2 ms** | 35.7 ms |
+| frawk | 1.2 ms | 9.02 ms | 14.9 ms | – | 20.4 ms | **14.9 ms** |
+| zsv | 0.367 ms | 6.32 ms | **13.5 ms** | – | 28.1 ms | – |
+| mawk | 0.354 ms | **1.64 ms** | 21.2 ms | – | 21.9 ms | 18 ms |
+| Polars CLI | 8.5 ms | 12.2 ms | 22.5 ms | **39.7 ms** | 19.7 ms | 20.4 ms |
+| Unix pipeline | 1.05 ms | 2.53 ms | – | 42.4 ms | – | 51.7 ms |
+| xsv | 1.71 ms | 9.42 ms | – | 116 ms | – | 22 ms |
+| DataFusion CLI | 7.45 ms | 21 ms | 28.4 ms | 78.1 ms | 25.8 ms | 30.3 ms |
+| GoAWK | 0.911 ms | 22.2 ms | 33 ms | – | 38.7 ms | 29.7 ms |
+| qsv | 15.8 ms | 21.9 ms | 39.4 ms | 69.5 ms | 37.6 ms | 27.6 ms |
+| GNU datamash | 0.813 ms | 11.5 ms | – | – | 62.5 ms | – |
+| One True AWK | **0.353 ms** | 14.6 ms | 44.3 ms | – | 56.2 ms | 51.8 ms |
+| GNU Awk | 0.635 ms | 11.7 ms | 48.1 ms | – | 54.4 ms | 31.9 ms |
+| csvtk | 3.7 ms | 39.3 ms | 81 ms | 90.1 ms | 62 ms | 55.6 ms |
+| Miller | 10.8 ms | 44.5 ms | 45.5 ms | 175 ms | 54.9 ms | 55.5 ms |
+| DuckDB | 24 ms | 62.5 ms | 77.6 ms | 170 ms | 67.6 ms | 68.2 ms |
+| clickhouse-local | 38.2 ms | 127 ms | 163 ms | 191 ms | 146 ms | 158 ms |
+| SQLite CLI | 0.624 ms | 86.5 ms | 115 ms | 476 ms | 110 ms | 138 ms |
+| trdsql | 1.93 ms | 160 ms | 178 ms | 355 ms | 181 ms | 175 ms |
+| csvq | 2.76 ms | 167 ms | 172 ms | 248 ms | 226 ms | 4.36 s |
+| Nushell | 6.05 ms | 80.7 ms | 244 ms | 947 ms | 241 ms | 238 ms |
+| q | 21.8 ms | 401 ms | 440 ms | 1.19 s | 436 ms | 446 ms |
+| rush run | 519 ms | 851 ms | 1.09 s | 1.08 s | 890 ms | 1.05 s |
+| rush sql | 802 ms | 916 ms | 1.11 s | 1.13 s | 907 ms | 1.06 s |
+| csvkit | 748 ms | 365 ms | 13.1 s | 12.3 s | 13 s | 12.9 s |
 <!-- results:end -->
 
 <details><summary>More figures</summary>

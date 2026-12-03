@@ -4,6 +4,7 @@ subtitle: "Command-line tools for CSV files, benchmarked"
 format:
   dashboard:
     theme: cosmo
+    scrolling: true
     nav-buttons:
       - icon: github
         href: https://github.com/jeroenjanssens/csv-cli-bench
@@ -76,7 +77,7 @@ Every number is the median over all runs of all rounds. Only validated results a
 
 # Overview
 
-## Row {height="62%"}
+## Row
 
 ```{ojs}
 //| title: Times slower than the fastest tool, per task
@@ -91,12 +92,13 @@ Every number is the median over all runs of all rounds. Only validated results a
     const ratio = status === "ok" ? c[metric.key] / best.get(task) : null
     return {tool, task, label: label(tool), task_short: short(task), status, ratio, c}
   })
-  const hi = Math.max(4, d3.max(rows, (d) => d.ratio) ?? 4)
+  // The color scale stops at 100x, so one extreme cell can't wash out the rest.
+  const hi = Math.min(100, Math.max(4, d3.max(rows, (d) => d.ratio) ?? 4))
   return Plot.plot({
     width, height: 70 + 30 * ranked.length, marginLeft: 110, marginTop: 70, marginRight: 50, style: plotStyle,
     x: {label: null, axis: "top", domain: dataTasks.map(short), tickRotate: -30},
     y: {label: null, domain: ranked.map(label)},
-    color: {type: "log", range: [blues[0], blues.at(-1)], domain: [1, hi]},
+    color: {type: "log", range: [blues[0], blues.at(-1)], domain: [1, hi], clamp: true},
     marks: [
       Plot.cell(rows.filter((d) => d.ratio === null), {x: "task_short", y: "label", fill: "#f3f3f3", inset: 1, rx: 3}),
       Plot.cell(rows.filter((d) => d.ratio !== null), {x: "task_short", y: "label", fill: "ratio", inset: 1, rx: 3}),
@@ -112,21 +114,22 @@ Every number is the median over all runs of all rounds. Only validated results a
 }
 ```
 
-## Row {height="38%"}
+## Row
 
 ```{ojs}
-//| title: Startup overhead in ms (print the value 1, no data)
+//| title: Startup overhead (print the value 1, no data; log scale)
 {
   const data = cells.filter((c) => c.task === "t00_one" && c.mode === "multi" && c.status === "ok")
     .sort((a, b) => a.wall_ms - b.wall_ms)
+  // A dot plot: startup spans three orders of magnitude, and bars need a linear axis.
   return Plot.plot({
-    width: half, height: 50 + 26 * data.length, marginLeft: 110, marginRight: 70, style: plotStyle,
-    x: {label: null, grid: true},
+    width: half, height: 50 + 24 * data.length, marginLeft: 110, marginRight: 70, style: plotStyle,
+    x: {type: "log", label: "Wall-clock time (ms, log)", grid: true},
     y: {label: null, domain: data.map((d) => d.label)},
     marks: [
-      Plot.barX(data, {y: "label", x: "wall_ms", fill: accent, rx: 3, insetTop: 4, insetBottom: 4}),
-      Plot.text(data, {y: "label", x: "wall_ms", text: (d) => fmtMs(d.wall_ms), textAnchor: "start", dx: 6, fill: "currentColor"}),
-      Plot.ruleX([0], {stroke: "#c2c2c2"}),
+      Plot.ruleY(data, {y: "label", x1: d3.min(data, (d) => d.wall_ms) / 1.5, x2: "wall_ms", stroke: "#e7e7e7"}),
+      Plot.dot(data, {y: "label", x: "wall_ms", fill: accent, r: 4.5, stroke: "white", strokeWidth: 2}),
+      Plot.text(data, {y: "label", x: "wall_ms", text: (d) => fmtMs(d.wall_ms), textAnchor: "start", dx: 9, fill: "currentColor"}),
       Plot.tip(data, Plot.pointerY({y: "label", x: "wall_ms", title: (d) => `${fmtMs(d.wall_ms)}\n${d.label}\n${d.command}`})),
     ],
   })
@@ -145,7 +148,7 @@ Every number is the median over all runs of all rounds. Only validated results a
   const long = per.flatMap((d) => [
     {label: d.label, what: "correct", n: d.ok}, {label: d.label, what: "failed", n: d.bad}, {label: d.label, what: "not supported", n: d.na}])
   return Plot.plot({
-    width: half, height: 50 + 26 * per.length, marginLeft: 110, style: plotStyle,
+    width: half, height: 50 + 24 * per.length, marginLeft: 110, style: plotStyle,
     x: {label: `of ${dataTasks.length} tasks`, domain: [0, dataTasks.length]},
     y: {label: null, domain: per.map((d) => d.label)},
     color: {domain: ["correct", "failed", "not supported"], range: ["#0aac23", "#dc3c3d", "#e7e7e7"], legend: true},
@@ -195,7 +198,7 @@ Every number is the median over all runs of all rounds. Only validated results a
   const med = cells.filter((c) => c.mode === mode && c.task === detailTask && c.size === size && c.status === "ok")
   const order = ranked.map(label).filter((l) => data.some((d) => d.label === l))
   return Plot.plot({
-    width, height: 60 + 60 * order.length, marginLeft: 110, style: plotStyle,
+    width, height: 80 + 44 * order.length, marginLeft: 110, marginBottom: 40, style: plotStyle,
     x: {type: "log", label: "Wall-clock time per run (ms, log)", grid: true},
     fy: {label: null, domain: order},
     caption: `${meta.tasks[detailTask]}, ${fmtRows(size)} rows. Each dot is one timed run; the black tick is the median.`,
