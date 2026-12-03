@@ -388,7 +388,7 @@ function viewTask() {
   // The Rosetta Stone: every tool's command.
   const cmds = h("table", {class: "data"},
     h("thead", {}, h("tr", {}, h("th", {}, "Tool"), h("th", {}, "Command"))),
-    h("tbody", {}, D.tools.map((t) => {
+    h("tbody", {}, [...D.tools].sort((a, b) => a.label.localeCompare(b.label, "en", {sensitivity: "base"})).map((t) => {
       const c = cell(t.id, id, size);
       return h("tr", {}, h("td", {}, h("a", {href: link("tool", t.id)}, t.label)),
         h("td", {class: "wrap"}, c && c.command ? h("span", {class: "cmd"}, c.command.replaceAll("/bench/data/", "")) : h("span", {class: "muted"}, "not supported")));
