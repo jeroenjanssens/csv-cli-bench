@@ -77,5 +77,7 @@ quick: build data
 # Everything: build, generate every size, validate and time every cell
 all: build
     just data {{all_sizes}}
+    # Large sizes (10M+): 1 round, one thread only up to 10M, one timed run
+    # when a run takes over a minute (the defaults of bench/run.py).
     just bench --sizes {{all_sizes}}
     just messy

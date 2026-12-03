@@ -8,7 +8,9 @@
 # Validation: output is parsed as CSV and compared to the reference cell by
 # cell, by position (column names are not compared). Numbers are compared
 # with a relative tolerance of 1e-9; "", NA, NULL and null all mean missing.
-# Unless `ordered = true`, row order doesn't matter. `order_by` lists the
+# Unless `ordered = true`, row order doesn't matter. With `note_file_order`,
+# validation also records whether the rows came in file order (SQL engines
+# that read in parallel may not keep it, and SQL doesn't promise it). `order_by` lists the
 # columns whose sequence must match the reference: rows with equal values in
 # them (ties) may come in any order. `rel_tol` overrides the tolerance for
 # tasks whose results are printed with fewer digits by some tools (means).
@@ -50,16 +52,18 @@ reference_sql = "SELECT * FROM data LIMIT 10"
 short = "Select columns"
 title = "Select two columns"
 group = "write"
-description = "Columns id and email of every row, in file order."
-ordered = true
+description = "Columns id and email of every row. Any row order (validation notes whether it is file order)."
+ordered = false
+note_file_order = true
 reference_sql = "SELECT id, email FROM data"
 
 [t04_reorder]
 short = "Reorder columns"
 title = "Reorder all columns"
 group = "write"
-description = "Every column, in reverse order: flag, date, email, name, s_na, v_na, v_float, v_int, category, key, id. In file order."
-ordered = true
+description = "Every column, in reverse order: flag, date, email, name, s_na, v_na, v_float, v_int, category, key, id. Any row order."
+ordered = false
+note_file_order = true
 reference_sql = "SELECT flag, date, email, name, s_na, v_na, v_float, v_int, category, key, id FROM data"
 
 [t05_filter_num]
@@ -90,8 +94,9 @@ reference_sql = "SELECT * FROM data WHERE regexp_full_match(email, '[a-z]+\\.[a-
 short = "Derive column"
 title = "Add a computed column"
 group = "write"
-description = "All columns plus product = v_int * v_float, in file order."
-ordered = true
+description = "All columns plus product = v_int * v_float. Any row order."
+ordered = false
+note_file_order = true
 reference_sql = "SELECT *, v_int * v_float AS product FROM data"
 
 [t09_sort_num]
@@ -193,8 +198,9 @@ reference_sql = "SELECT * FROM data WHERE v_na IS NOT NULL"
 short = "Fill missing"
 title = "Fill missing values"
 group = "write"
-description = "All columns, with missing v_na replaced by 0, in file order."
-ordered = true
+description = "All columns, with missing v_na replaced by 0. Any row order."
+ordered = false
+note_file_order = true
 reference_sql = "SELECT * REPLACE (coalesce(v_na, 0) AS v_na) FROM data"
 
 [t21_na_mean]

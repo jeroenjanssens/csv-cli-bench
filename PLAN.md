@@ -494,6 +494,23 @@ No open decisions remain.
   - datamash: an empty field is an error even with `--narm`.
   - Nushell: an empty field is `""`.
 
+**Decisions (2026-12-03):**
+
+- **Row order:** select, reorder, derive and fill accept any row order.
+  Validation records whether it was file order (`in_file_order`), for a
+  note in the tables. DataFusion and ClickHouse read in parallel and don't
+  keep it at 1M rows. Head must still return the first 10 rows.
+- **Run budget, option D:**
+  - 3 rounds up to 1M rows, 1 round from 10M.
+  - One thread only up to 10M.
+  - No warmup when a run takes over 10 s (validation already warmed the
+    cache).
+  - One timed run when a run takes over 60 s.
+  - Projected from the 1M round: about 8 h at 10M and 24 h at 100M on
+    Beast, plus about 6 h for the smaller sizes.
+- The 1M round took 5.4 h. csvkit alone took 2.6 h (`csvsql` takes about
+  2 min per call at 1M rows). csvq timed out on the large join.
+
 **Changes from the plan:**
 
 - **Output:** timed runs send output through a pipe (`--output=pipe`)

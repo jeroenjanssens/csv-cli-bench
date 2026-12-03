@@ -52,6 +52,7 @@ class Cell:
     status: str = "pending"
     detail: str = ""
     validation_seconds: float | None = None
+    in_file_order: bool | None = None  # for tasks with note_file_order
     runs: list[str] = field(default_factory=list)  # hyperfine JSON files, one per round
 
     @property
@@ -165,6 +166,9 @@ def validate(cell: Cell, task: dict, data: Path, refs: dict, args, cpu: int) -> 
         cell.status, cell.detail = "wrong", problem
     else:
         cell.status = "ok"
+        if task.get("note_file_order"):
+            cell.in_file_order = compare(parse_csv(text), refs[key], ordered=True,
+                                         rel_tol=task.get("rel_tol", 1e-9)) is None
 
 
 def hyperfine_args(cell: Cell, args) -> list[str]:
@@ -174,9 +178,14 @@ def hyperfine_args(cell: Cell, args) -> list[str]:
         out[-1] += ",instructions,cpu_cycles"
     if d < 1:
         out += ["--warmup", "3", "--min-runs", str(max(10, args.min_runs)), "--max-runs", str(args.max_runs)]
+    elif d > args.slow:
+        # A run this long varies little relative to its length, and the
+        # validation run already read the file into the page cache.
+        out += ["--runs", "1"]
     else:
         runs = min(args.max_runs, max(args.min_runs, math.ceil(args.cell_budget / d)))
-        out += ["--warmup", "1", "--runs", str(runs)]
+        warmup = "0" if d > args.no_warmup else "1"  # over 10 s: validation warmed the cache
+        out += ["--warmup", warmup, "--runs", str(runs)]
     return out
 
 
@@ -233,6 +242,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--cell-budget", type=float, default=30, help="target seconds of timed runs per cell per round")
     ap.add_argument("--min-runs", type=int, default=5)
     ap.add_argument("--max-runs", type=int, default=30)
+    ap.add_argument("--no-warmup", type=float, default=10, help="no warmup run when a run takes longer (s)")
+    ap.add_argument("--slow", type=float, default=60, help="one timed run when a run takes longer (s)")
+    ap.add_argument("--large", type=int, default=10_000_000, help="sizes from here on are 'large'")
+    ap.add_argument("--large-rounds", type=int, default=1, help="rounds for large sizes")
+    ap.add_argument("--single-up-to", type=int, default=10_000_000, help="largest size timed with one thread")
     ap.add_argument("--cpu", type=int, default=0, help="CPU to pin single-threaded runs to")
     ap.add_argument("--counters", action="store_true", help="also record instructions and cycles")
     ap.add_argument("--seed", type=int, default=None, help="shuffle seed (default: random, recorded)")
@@ -264,6 +278,8 @@ def main(argv: list[str] | None = None) -> int:
             sys.exit(f"{data} is missing: run `just data {size}` first")
         batch: list[Cell] = []
         for mode in args.modes:
+            if mode == "single" and size > args.single_up_to:
+                continue
             for tool in tools.values():
                 if mode == "single" and not tool.get("multithreaded", False):
                     continue
@@ -294,7 +310,8 @@ def main(argv: list[str] | None = None) -> int:
 
         # Time.
         valid = [c for c in batch if c.status == "ok"]
-        for round_ in range(1, args.rounds + 1):
+        rounds = args.large_rounds if size >= args.large else args.rounds
+        for round_ in range(1, rounds + 1):
             rng.shuffle(valid)
             for i, cell in enumerate(valid, 1):
                 if cell.status != "ok":

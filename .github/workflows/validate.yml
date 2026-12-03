@@ -39,12 +39,14 @@ jobs:
       - name: Fail on wrong answers or errors
         run: |
           python3 - <<'PY'
-          import json, glob, sys
+          import json, glob, sys, tomllib
+          known = {(t["name"], k) for f in glob.glob("tools/*.toml")
+                   for t in [tomllib.load(open(f, "rb"))] for k in t.get("known_wrong", [])}
           bad = []
           for f in glob.glob("results/ci/*Z/cells.jsonl"):
               for line in open(f):
                   c = json.loads(line)
-                  if c["status"] not in ("ok", "unsupported"):
+                  if c["status"] not in ("ok", "unsupported") and (c["tool"], c["task"]) not in known:
                       bad.append(f'{c["tool"]} {c["task"]} {c["size"]}: {c["status"]} {c["detail"][:200]}')
           print("\n".join(bad) or "every supported cell is correct")
           sys.exit(1 if bad else 0)

@@ -6,6 +6,8 @@ One TOML file per tool. Fields:
 - `version`: command that prints the version (recorded with every run)
 - `multithreaded`: if true, the tool also runs in single-threaded mode
 - `env`: environment variables for every run
+- `known_wrong`: task IDs where the tool itself gives a wrong answer (a
+  documented bug). They are still reported as wrong; CI accepts them.
 - `base`: inherit `[tasks]` and `[vars]` from `tools/_base/<base>.toml` (the AWKs share one)
 - `[vars]`: default values for placeholders
 - `[single]`: how to restrict the tool to one thread. `env` sets environment

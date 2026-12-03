@@ -37,7 +37,9 @@ def collect(outdir: Path) -> None:
     runs.write_parquet(outdir / "measurements.parquet")
 
     status = pl.DataFrame(
-        [{k: c[k] for k in ("tool", "task", "size", "mode", "status", "detail", "command")} for c in cells]
+        [{**{k: c[k] for k in ("tool", "task", "size", "mode", "status", "detail", "command")},
+          "in_file_order": c.get("in_file_order")} for c in cells],
+        schema_overrides={"in_file_order": pl.Boolean},
     )
     stats = runs.group_by("tool", "task", "size", "mode").agg(
         pl.len().alias("n_runs"),
