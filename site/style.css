@@ -17,6 +17,7 @@
   --warn: #fbb315;
   --empty: #f1f1f1;
   --ramp: #cce3fd, #9dc8f7, #6aabf1, #338ced, #2370cd, #1757ac;
+  --tip-2: #4a4a4a;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
 }
@@ -33,10 +34,16 @@
     --accent: #338ced;
     --accent-soft: #1b3a5e;
     --empty: #242424;
+    --tip-2: #c4c4c4;
   }
 }
 
 * { box-sizing: border-box; }
+/* Observable Plot draws its tips on --plot-background, which it sets to white
+   on every chart, with the page's text color: without this, dark mode gets
+   light text on white. */
+figure.plot svg { --plot-background: var(--surface) !important; }
+figure.plot svg [aria-label="tip"] { color: var(--text); }
 body {
   margin: 0; font: 15px/1.5 var(--sans); color: var(--text); background: var(--plane);
   font-variant-numeric: tabular-nums;
@@ -165,7 +172,7 @@ dl.meta dd { margin: 0; word-break: break-all; }
   box-shadow: 0 4px 16px rgba(0, 0, 0, .12); border-radius: 6px; padding: .5rem .65rem; font-size: .82rem;
 }
 #tooltip .v { font-weight: 700; font-size: .95rem; }
-#tooltip .k { color: var(--text-2); }
+#tooltip .k { color: var(--tip-2); }
 #tooltip code { white-space: pre-wrap; word-break: break-word; }
 
 footer { padding: 1rem 1.5rem 2rem; font-size: .82rem; color: var(--text-2); }
