@@ -1,6 +1,8 @@
 # csv-cli-bench
 
 A reproducible benchmark of command-line tools that work on CSV files.
+
+**Results: <https://csv-cli-bench.jeroenjanssens.com>** (preliminary).
 See [PLAN.md](PLAN.md) for the design and the methodology.
 
 ## Results so far
