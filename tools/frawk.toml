@@ -3,14 +3,14 @@ display = "frawk"
 url = "https://github.com/ezrosent/frawk"
 version = "frawk --version"
 # Unmaintained (last release 2023). Single-threaded unless asked (-p).
-# Built without its LLVM backend (it needs LLVM 12), so it compiles programs
-# with Cranelift, and that backend panics on almost every program here. So
-# frawk runs with its interpreter (-B interp), its slowest backend. It also
-# concatenates before it divides (`s "," t / n` prints only the quotient)
-# and, in this mode, ignores assignments to fields: t20 is wrong. The shared
-# programs avoid the precedence bug.
+# Built with Rust 1.91.1 (newer breaks it) and its LLVM backend (LLVM 12, linked statically; see
+# the Dockerfile). Runs with its default backend, Cranelift. That compiles the
+# program at startup (about 8-10 ms), so up to 100k rows frawk's interpreter
+# (-B interp) is faster; from about 1M rows Cranelift wins. Two frawk bugs, on every backend: it
+# concatenates before it divides (`s "," t / n` prints only the quotient; the
+# shared programs parenthesize), and in CSV mode an assignment to a field
+# doesn't change the record (t20 is wrong).
 multithreaded = false
 base = "awk"
-# Wrong answers that are the tool's, not the benchmark's: CI accepts these.
+vars = { awk = "frawk -i csv" }
 known_wrong = ["t20_na_fill"]
-vars = { awk = "frawk -B interp -i csv" }

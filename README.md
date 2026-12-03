@@ -21,12 +21,12 @@ Median wall-clock time with default threads, at 100K rows (Return 1 reads no dat
 | Tool | Return 1 | Count | Filter, numeric | Sort, numeric | Group by, 20 groups | Join, small |
 |---|---:|---:|---:|---:|---:|---:|
 | xan | 2.85 ms | 4.28 ms | 14.6 ms | 91.6 ms | **18.2 ms** | 35.7 ms |
-| frawk | 1.2 ms | 9.02 ms | 14.9 ms | – | 20.4 ms | **14.9 ms** |
 | zsv | 0.367 ms | 6.32 ms | **13.5 ms** | – | 28.1 ms | – |
-| mawk | 0.354 ms | **1.64 ms** | 21.2 ms | – | 21.9 ms | 18 ms |
+| mawk | 0.354 ms | **1.64 ms** | 21.2 ms | – | 21.9 ms | **18 ms** |
 | Polars CLI | 8.5 ms | 12.2 ms | 22.5 ms | **39.7 ms** | 19.7 ms | 20.4 ms |
 | Unix pipeline | 1.05 ms | 2.53 ms | – | 42.4 ms | – | 51.7 ms |
 | xsv | 1.71 ms | 9.42 ms | – | 116 ms | – | 22 ms |
+| frawk | 3.42 ms | 19.3 ms | 22.8 ms | – | 30.3 ms | 24.4 ms |
 | DataFusion CLI | 7.45 ms | 21 ms | 28.4 ms | 78.1 ms | 25.8 ms | 30.3 ms |
 | GoAWK | 0.911 ms | 22.2 ms | 33 ms | – | 38.7 ms | 29.7 ms |
 | qsv | 15.8 ms | 21.9 ms | 39.4 ms | 69.5 ms | 37.6 ms | 27.6 ms |

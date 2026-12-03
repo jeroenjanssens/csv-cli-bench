@@ -511,6 +511,22 @@ No open decisions remain.
 - The 1M round took 5.4 h. csvkit alone took 2.6 h (`csvsql` takes about
   2 min per call at 1M rows). csvq timed out on the large join.
 
+**frawk, properly built (2026-12-03):**
+
+- frawk 0.4.8 needs LLVM 12, so it's built on Ubuntu 22.04 with LLVM
+  linked statically, with empty Polly archives to satisfy the static link.
+- Rust 1.91.1 is the newest that works. From 1.92 on, both compiled
+  backends panic looking up their intrinsics, and with 1.74 frawk's runtime
+  is about 25% slower.
+- It runs with its default backend, Cranelift. That compiles each program
+  at startup (8-10 ms), so up to 100k rows the interpreter would be faster,
+  and from 1M rows Cranelift wins.
+- Two frawk bugs on every backend: concatenation binds tighter than
+  division, and in CSV mode an assignment to a field doesn't change the
+  record (t20).
+- `bench.merge` replaces one tool's cells in a run, and records in
+  env.json what it replaced and when.
+
 **Changes from the plan:**
 
 - **Output:** timed runs send output through a pipe (`--output=pipe`)

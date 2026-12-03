@@ -65,6 +65,10 @@ validate:
     just bench --sizes 100 1000 --rounds 0
     just messy
 
+# Replace some tools' cells in a run with a rerun: just merge MAIN OTHER --tools frawk
+merge main other *args:
+    {{run}} {{image}} python -m bench.merge "$@"
+
 # A shell in the container
 shell:
     docker run --rm -it --init --network none --memory {{memory}} --memory-swap {{memory}} -v {{justfile_directory()}}:/bench -w /bench {{image}} bash

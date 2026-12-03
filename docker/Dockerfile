@@ -9,6 +9,8 @@
 ARG UBUNTU=ubuntu:26.04@sha256:2431ef40ba297198424288808116592542a461063c4abe97e2bbe048582b8d49
 # rust:slim = Rust 1.100.1
 ARG RUST=rust:slim@sha256:391b75c3f92c9be38199a8c5b93a4e05394f1b33e288aac99f327706f918a578
+# Ubuntu 22.04 still packages LLVM 12, which frawk's LLVM backend needs.
+ARG JAMMY=ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
 ARG SNAPSHOT=20261201T000000Z
 ARG PACKAGES_DATE=2026-12-01
 
@@ -29,11 +31,31 @@ FROM ${RUST} AS rust
 RUN apt-get update && apt-get install -y --no-install-recommends make && rm -rf /var/lib/apt/lists/*
 # xsv 0.13.0 (2018) with its own Cargo.lock; there is no arm64 release binary.
 RUN cargo install xsv --version 0.13.0 --locked --root /opt/rust
-# frawk: no release binaries. Without its LLVM backend (it needs an old LLVM);
-# the Cranelift backend is its default JIT then.
-RUN cargo install frawk --version 0.4.8 --locked --no-default-features --features use_jemalloc --root /opt/rust
 # DataFusion's CLI is distributed through crates.io only.
 RUN cargo install datafusion-cli --version 56.0.0 --locked --root /opt/rust
+
+# ---- frawk, with its LLVM backend ---------------------------------------------
+# frawk 0.4.8 (2023) needs LLVM 12 (llvm-sys 120). Ubuntu 22.04 still has it,
+# and has the same libffi (8) as the final image. LLVM is linked statically.
+FROM ${JAMMY} AS frawk
+ARG TARGETARCH
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl build-essential llvm-12-dev libffi-dev zlib1g-dev libtinfo-dev libxml2-dev \
+ && rm -rf /var/lib/apt/lists/*
+# Rust 1.91.1: the newest Rust with which frawk's compiled backends work.
+# From 1.92 on, Cranelift and LLVM both panic looking up frawk's intrinsics
+# (tested 1.74 to 1.100, 2026-12-03). Newer Rust makes frawk's own runtime
+# faster, so the newest working version is the fair one.
+ARG FRAWK_RUST=1.91.1
+RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "${FRAWK_RUST}"
+ENV PATH=/root/.cargo/bin:$PATH LLVM_SYS_120_PREFIX=/usr/lib/llvm-12
+# llvm-config's static link line names Polly, which Ubuntu 22.04 doesn't ship
+# for LLVM 12, and which frawk doesn't use: empty archives satisfy the linker.
+RUN for l in Polly PollyISL; do [ -e /usr/lib/llvm-12/lib/lib$l.a ] || ar rcs /usr/lib/llvm-12/lib/lib$l.a; done
+# allow_avx2 is x86-64 only. No `unstable` (that needs a nightly compiler).
+RUN features="use_jemalloc,llvm_backend"; [ "$TARGETARCH" = amd64 ] && features="$features,allow_avx2"; \
+    cargo install frawk --version 0.4.8 --locked --no-default-features --features "$features" --root /opt/frawk \
+ && ldd /opt/frawk/bin/frawk
 
 # ---- zsv, from source (release binaries are amd64 only) -----------------------
 FROM ${UBUNTU} AS zsv
@@ -83,7 +105,8 @@ RUN apt-get update --snapshot "${SNAPSHOT}" \
 COPY --from=fetch /opt/tools/bin /opt/tools/bin
 COPY --from=fetch /opt/infra/bin/hyperfine /opt/infra/bin/hyperfine
 COPY --from=fetch /opt/r/ir /opt/r/rig /opt/infra/bin/
-COPY --from=rust /opt/rust/bin/xsv /opt/rust/bin/frawk /opt/rust/bin/datafusion-cli /opt/tools/bin/
+COPY --from=rust /opt/rust/bin/xsv /opt/rust/bin/datafusion-cli /opt/tools/bin/
+COPY --from=frawk /opt/frawk/bin/frawk /opt/tools/bin/frawk
 COPY --from=zsv /opt/zsv/bin/zsv /opt/tools/bin/zsv
 COPY --from=python /opt/python /opt/python
 COPY --from=python /opt/venv /opt/venv

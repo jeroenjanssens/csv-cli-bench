@@ -56,12 +56,6 @@ all_quoted,"Every field quoted, numbers too",duckdb,t05_filter_num,ok,"","duckdb
 all_quoted,"Every field quoted, numbers too",duckdb,t06_filter_str,ok,"","duckdb -csv -c ""SELECT * FROM '/bench/data/messy/all_quoted.csv' WHERE category = 'C07'"""
 all_quoted,"Every field quoted, numbers too",duckdb,t13_groupby_low,ok,"","duckdb -csv -c ""SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM '/bench/data/messy/all_quoted.csv' GROUP BY category"""
 all_quoted,"Every field quoted, numbers too",duckdb,t15_distinct,ok,"","duckdb -csv -c ""SELECT DISTINCT name FROM '/bench/data/messy/all_quoted.csv'"""
-all_quoted,"Every field quoted, numbers too",frawk,t01_count,ok,"",frawk -B interp -i csv 'END { print NR - 1 }' /bench/data/messy/all_quoted.csv
-all_quoted,"Every field quoted, numbers too",frawk,t03_select,ok,"","frawk -B interp -i csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/all_quoted.csv"
-all_quoted,"Every field quoted, numbers too",frawk,t05_filter_num,ok,"",frawk -B interp -i csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/all_quoted.csv
-all_quoted,"Every field quoted, numbers too",frawk,t06_filter_str,ok,"","frawk -B interp -i csv 'NR == 1 || $3 == ""C07""' /bench/data/messy/all_quoted.csv"
-all_quoted,"Every field quoted, numbers too",frawk,t13_groupby_low,ok,"","frawk -B interp -i csv 'NR > 1 { n[$3]++; s[$3] += $4; t[$3] += $5 } END { print ""category,n,sum_v_int,mean_v_float""; for (c in n) print c "","" n[c] "","" s[c] "","" (t[c] / n[c]); }' /bench/data/messy/all_quoted.csv"
-all_quoted,"Every field quoted, numbers too",frawk,t15_distinct,ok,"","frawk -B interp -i csv 'NR == 1 { print ""name""; next } !seen[$8]++ { print $8 }' /bench/data/messy/all_quoted.csv"
 all_quoted,"Every field quoted, numbers too",gawk,t01_count,ok,"",gawk --csv 'END { print NR - 1 }' /bench/data/messy/all_quoted.csv
 all_quoted,"Every field quoted, numbers too",gawk,t03_select,ok,"","gawk --csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/all_quoted.csv"
 all_quoted,"Every field quoted, numbers too",gawk,t05_filter_num,ok,"",gawk --csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/all_quoted.csv
@@ -206,12 +200,6 @@ bom,A UTF-8 byte order mark before the header,duckdb,t05_filter_num,ok,"","duckd
 bom,A UTF-8 byte order mark before the header,duckdb,t06_filter_str,ok,"","duckdb -csv -c ""SELECT * FROM '/bench/data/messy/bom.csv' WHERE category = 'C07'"""
 bom,A UTF-8 byte order mark before the header,duckdb,t13_groupby_low,ok,"","duckdb -csv -c ""SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM '/bench/data/messy/bom.csv' GROUP BY category"""
 bom,A UTF-8 byte order mark before the header,duckdb,t15_distinct,ok,"","duckdb -csv -c ""SELECT DISTINCT name FROM '/bench/data/messy/bom.csv'"""
-bom,A UTF-8 byte order mark before the header,frawk,t01_count,ok,"",frawk -B interp -i csv 'END { print NR - 1 }' /bench/data/messy/bom.csv
-bom,A UTF-8 byte order mark before the header,frawk,t03_select,ok,"","frawk -B interp -i csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/bom.csv"
-bom,A UTF-8 byte order mark before the header,frawk,t05_filter_num,ok,"",frawk -B interp -i csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/bom.csv
-bom,A UTF-8 byte order mark before the header,frawk,t06_filter_str,ok,"","frawk -B interp -i csv 'NR == 1 || $3 == ""C07""' /bench/data/messy/bom.csv"
-bom,A UTF-8 byte order mark before the header,frawk,t13_groupby_low,ok,"","frawk -B interp -i csv 'NR > 1 { n[$3]++; s[$3] += $4; t[$3] += $5 } END { print ""category,n,sum_v_int,mean_v_float""; for (c in n) print c "","" n[c] "","" s[c] "","" (t[c] / n[c]); }' /bench/data/messy/bom.csv"
-bom,A UTF-8 byte order mark before the header,frawk,t15_distinct,ok,"","frawk -B interp -i csv 'NR == 1 { print ""name""; next } !seen[$8]++ { print $8 }' /bench/data/messy/bom.csv"
 bom,A UTF-8 byte order mark before the header,gawk,t01_count,ok,"",gawk --csv 'END { print NR - 1 }' /bench/data/messy/bom.csv
 bom,A UTF-8 byte order mark before the header,gawk,t03_select,ok,"","gawk --csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/bom.csv"
 bom,A UTF-8 byte order mark before the header,gawk,t05_filter_num,ok,"",gawk --csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/bom.csv
@@ -359,12 +347,6 @@ crlf,Windows line endings (CRLF),duckdb,t05_filter_num,ok,"","duckdb -csv -c ""S
 crlf,Windows line endings (CRLF),duckdb,t06_filter_str,ok,"","duckdb -csv -c ""SELECT * FROM '/bench/data/messy/crlf.csv' WHERE category = 'C07'"""
 crlf,Windows line endings (CRLF),duckdb,t13_groupby_low,ok,"","duckdb -csv -c ""SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM '/bench/data/messy/crlf.csv' GROUP BY category"""
 crlf,Windows line endings (CRLF),duckdb,t15_distinct,ok,"","duckdb -csv -c ""SELECT DISTINCT name FROM '/bench/data/messy/crlf.csv'"""
-crlf,Windows line endings (CRLF),frawk,t01_count,ok,"",frawk -B interp -i csv 'END { print NR - 1 }' /bench/data/messy/crlf.csv
-crlf,Windows line endings (CRLF),frawk,t03_select,ok,"","frawk -B interp -i csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/crlf.csv"
-crlf,Windows line endings (CRLF),frawk,t05_filter_num,ok,"",frawk -B interp -i csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/crlf.csv
-crlf,Windows line endings (CRLF),frawk,t06_filter_str,ok,"","frawk -B interp -i csv 'NR == 1 || $3 == ""C07""' /bench/data/messy/crlf.csv"
-crlf,Windows line endings (CRLF),frawk,t13_groupby_low,ok,"","frawk -B interp -i csv 'NR > 1 { n[$3]++; s[$3] += $4; t[$3] += $5 } END { print ""category,n,sum_v_int,mean_v_float""; for (c in n) print c "","" n[c] "","" s[c] "","" (t[c] / n[c]); }' /bench/data/messy/crlf.csv"
-crlf,Windows line endings (CRLF),frawk,t15_distinct,ok,"","frawk -B interp -i csv 'NR == 1 { print ""name""; next } !seen[$8]++ { print $8 }' /bench/data/messy/crlf.csv"
 crlf,Windows line endings (CRLF),gawk,t01_count,ok,"",gawk --csv 'END { print NR - 1 }' /bench/data/messy/crlf.csv
 crlf,Windows line endings (CRLF),gawk,t03_select,ok,"","gawk --csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/crlf.csv"
 crlf,Windows line endings (CRLF),gawk,t05_filter_num,ok,"",gawk --csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/crlf.csv
@@ -510,12 +492,6 @@ embedded_newline,A quoted field with a line break inside,duckdb,t05_filter_num,o
 embedded_newline,A quoted field with a line break inside,duckdb,t06_filter_str,ok,"","duckdb -csv -c ""SELECT * FROM '/bench/data/messy/embedded_newline.csv' WHERE category = 'C07'"""
 embedded_newline,A quoted field with a line break inside,duckdb,t13_groupby_low,ok,"","duckdb -csv -c ""SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM '/bench/data/messy/embedded_newline.csv' GROUP BY category"""
 embedded_newline,A quoted field with a line break inside,duckdb,t15_distinct,ok,"","duckdb -csv -c ""SELECT DISTINCT name FROM '/bench/data/messy/embedded_newline.csv'"""
-embedded_newline,A quoted field with a line break inside,frawk,t01_count,ok,"",frawk -B interp -i csv 'END { print NR - 1 }' /bench/data/messy/embedded_newline.csv
-embedded_newline,A quoted field with a line break inside,frawk,t03_select,ok,"","frawk -B interp -i csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/embedded_newline.csv"
-embedded_newline,A quoted field with a line break inside,frawk,t05_filter_num,ok,"",frawk -B interp -i csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/embedded_newline.csv
-embedded_newline,A quoted field with a line break inside,frawk,t06_filter_str,ok,"","frawk -B interp -i csv 'NR == 1 || $3 == ""C07""' /bench/data/messy/embedded_newline.csv"
-embedded_newline,A quoted field with a line break inside,frawk,t13_groupby_low,ok,"","frawk -B interp -i csv 'NR > 1 { n[$3]++; s[$3] += $4; t[$3] += $5 } END { print ""category,n,sum_v_int,mean_v_float""; for (c in n) print c "","" n[c] "","" s[c] "","" (t[c] / n[c]); }' /bench/data/messy/embedded_newline.csv"
-embedded_newline,A quoted field with a line break inside,frawk,t15_distinct,ok,"","frawk -B interp -i csv 'NR == 1 { print ""name""; next } !seen[$8]++ { print $8 }' /bench/data/messy/embedded_newline.csv"
 embedded_newline,A quoted field with a line break inside,gawk,t01_count,ok,"",gawk --csv 'END { print NR - 1 }' /bench/data/messy/embedded_newline.csv
 embedded_newline,A quoted field with a line break inside,gawk,t03_select,ok,"","gawk --csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/embedded_newline.csv"
 embedded_newline,A quoted field with a line break inside,gawk,t05_filter_num,ok,"",gawk --csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/embedded_newline.csv
@@ -660,12 +636,6 @@ escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovel
 escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",duckdb,t06_filter_str,ok,"","duckdb -csv -c ""SELECT * FROM '/bench/data/messy/escaped_quote.csv' WHERE category = 'C07'"""
 escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",duckdb,t13_groupby_low,ok,"","duckdb -csv -c ""SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM '/bench/data/messy/escaped_quote.csv' GROUP BY category"""
 escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",duckdb,t15_distinct,ok,"","duckdb -csv -c ""SELECT DISTINCT name FROM '/bench/data/messy/escaped_quote.csv'"""
-escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",frawk,t01_count,ok,"",frawk -B interp -i csv 'END { print NR - 1 }' /bench/data/messy/escaped_quote.csv
-escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",frawk,t03_select,ok,"","frawk -B interp -i csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/escaped_quote.csv"
-escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",frawk,t05_filter_num,ok,"",frawk -B interp -i csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/escaped_quote.csv
-escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",frawk,t06_filter_str,ok,"","frawk -B interp -i csv 'NR == 1 || $3 == ""C07""' /bench/data/messy/escaped_quote.csv"
-escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",frawk,t13_groupby_low,ok,"","frawk -B interp -i csv 'NR > 1 { n[$3]++; s[$3] += $4; t[$3] += $5 } END { print ""category,n,sum_v_int,mean_v_float""; for (c in n) print c "","" n[c] "","" s[c] "","" (t[c] / n[c]); }' /bench/data/messy/escaped_quote.csv"
-escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",frawk,t15_distinct,ok,"","frawk -B interp -i csv 'NR == 1 { print ""name""; next } !seen[$8]++ { print $8 }' /bench/data/messy/escaped_quote.csv"
 escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",gawk,t01_count,ok,"",gawk --csv 'END { print NR - 1 }' /bench/data/messy/escaped_quote.csv
 escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",gawk,t03_select,ok,"","gawk --csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/escaped_quote.csv"
 escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",gawk,t05_filter_num,ok,"",gawk --csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/escaped_quote.csv
@@ -810,12 +780,6 @@ no_final_newline,No line break after the last row,duckdb,t05_filter_num,ok,"","d
 no_final_newline,No line break after the last row,duckdb,t06_filter_str,ok,"","duckdb -csv -c ""SELECT * FROM '/bench/data/messy/no_final_newline.csv' WHERE category = 'C07'"""
 no_final_newline,No line break after the last row,duckdb,t13_groupby_low,ok,"","duckdb -csv -c ""SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM '/bench/data/messy/no_final_newline.csv' GROUP BY category"""
 no_final_newline,No line break after the last row,duckdb,t15_distinct,ok,"","duckdb -csv -c ""SELECT DISTINCT name FROM '/bench/data/messy/no_final_newline.csv'"""
-no_final_newline,No line break after the last row,frawk,t01_count,ok,"",frawk -B interp -i csv 'END { print NR - 1 }' /bench/data/messy/no_final_newline.csv
-no_final_newline,No line break after the last row,frawk,t03_select,ok,"","frawk -B interp -i csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/no_final_newline.csv"
-no_final_newline,No line break after the last row,frawk,t05_filter_num,ok,"",frawk -B interp -i csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/no_final_newline.csv
-no_final_newline,No line break after the last row,frawk,t06_filter_str,ok,"","frawk -B interp -i csv 'NR == 1 || $3 == ""C07""' /bench/data/messy/no_final_newline.csv"
-no_final_newline,No line break after the last row,frawk,t13_groupby_low,ok,"","frawk -B interp -i csv 'NR > 1 { n[$3]++; s[$3] += $4; t[$3] += $5 } END { print ""category,n,sum_v_int,mean_v_float""; for (c in n) print c "","" n[c] "","" s[c] "","" (t[c] / n[c]); }' /bench/data/messy/no_final_newline.csv"
-no_final_newline,No line break after the last row,frawk,t15_distinct,ok,"","frawk -B interp -i csv 'NR == 1 { print ""name""; next } !seen[$8]++ { print $8 }' /bench/data/messy/no_final_newline.csv"
 no_final_newline,No line break after the last row,gawk,t01_count,ok,"",gawk --csv 'END { print NR - 1 }' /bench/data/messy/no_final_newline.csv
 no_final_newline,No line break after the last row,gawk,t03_select,ok,"","gawk --csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/no_final_newline.csv"
 no_final_newline,No line break after the last row,gawk,t05_filter_num,ok,"",gawk --csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/no_final_newline.csv
@@ -960,12 +924,6 @@ quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",duckdb,t05_filt
 quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",duckdb,t06_filter_str,ok,"","duckdb -csv -c ""SELECT * FROM '/bench/data/messy/quoted_comma.csv' WHERE category = 'C07'"""
 quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",duckdb,t13_groupby_low,ok,"","duckdb -csv -c ""SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM '/bench/data/messy/quoted_comma.csv' GROUP BY category"""
 quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",duckdb,t15_distinct,ok,"","duckdb -csv -c ""SELECT DISTINCT name FROM '/bench/data/messy/quoted_comma.csv'"""
-quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",frawk,t01_count,ok,"",frawk -B interp -i csv 'END { print NR - 1 }' /bench/data/messy/quoted_comma.csv
-quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",frawk,t03_select,ok,"","frawk -B interp -i csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/quoted_comma.csv"
-quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",frawk,t05_filter_num,ok,"",frawk -B interp -i csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/quoted_comma.csv
-quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",frawk,t06_filter_str,ok,"","frawk -B interp -i csv 'NR == 1 || $3 == ""C07""' /bench/data/messy/quoted_comma.csv"
-quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",frawk,t13_groupby_low,ok,"","frawk -B interp -i csv 'NR > 1 { n[$3]++; s[$3] += $4; t[$3] += $5 } END { print ""category,n,sum_v_int,mean_v_float""; for (c in n) print c "","" n[c] "","" s[c] "","" (t[c] / n[c]); }' /bench/data/messy/quoted_comma.csv"
-quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",frawk,t15_distinct,wrong,"rows have [1, 2] columns, expected 1","frawk -B interp -i csv 'NR == 1 { print ""name""; next } !seen[$8]++ { print $8 }' /bench/data/messy/quoted_comma.csv"
 quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",gawk,t01_count,ok,"",gawk --csv 'END { print NR - 1 }' /bench/data/messy/quoted_comma.csv
 quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",gawk,t03_select,ok,"","gawk --csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/quoted_comma.csv"
 quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",gawk,t05_filter_num,ok,"",gawk --csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/quoted_comma.csv
@@ -1110,12 +1068,6 @@ utf8,"Non-ASCII text: accents, CJK and emoji",duckdb,t05_filter_num,ok,"","duckd
 utf8,"Non-ASCII text: accents, CJK and emoji",duckdb,t06_filter_str,ok,"","duckdb -csv -c ""SELECT * FROM '/bench/data/messy/utf8.csv' WHERE category = 'C07'"""
 utf8,"Non-ASCII text: accents, CJK and emoji",duckdb,t13_groupby_low,ok,"","duckdb -csv -c ""SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM '/bench/data/messy/utf8.csv' GROUP BY category"""
 utf8,"Non-ASCII text: accents, CJK and emoji",duckdb,t15_distinct,ok,"","duckdb -csv -c ""SELECT DISTINCT name FROM '/bench/data/messy/utf8.csv'"""
-utf8,"Non-ASCII text: accents, CJK and emoji",frawk,t01_count,ok,"",frawk -B interp -i csv 'END { print NR - 1 }' /bench/data/messy/utf8.csv
-utf8,"Non-ASCII text: accents, CJK and emoji",frawk,t03_select,ok,"","frawk -B interp -i csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/utf8.csv"
-utf8,"Non-ASCII text: accents, CJK and emoji",frawk,t05_filter_num,ok,"",frawk -B interp -i csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/utf8.csv
-utf8,"Non-ASCII text: accents, CJK and emoji",frawk,t06_filter_str,ok,"","frawk -B interp -i csv 'NR == 1 || $3 == ""C07""' /bench/data/messy/utf8.csv"
-utf8,"Non-ASCII text: accents, CJK and emoji",frawk,t13_groupby_low,ok,"","frawk -B interp -i csv 'NR > 1 { n[$3]++; s[$3] += $4; t[$3] += $5 } END { print ""category,n,sum_v_int,mean_v_float""; for (c in n) print c "","" n[c] "","" s[c] "","" (t[c] / n[c]); }' /bench/data/messy/utf8.csv"
-utf8,"Non-ASCII text: accents, CJK and emoji",frawk,t15_distinct,ok,"","frawk -B interp -i csv 'NR == 1 { print ""name""; next } !seen[$8]++ { print $8 }' /bench/data/messy/utf8.csv"
 utf8,"Non-ASCII text: accents, CJK and emoji",gawk,t01_count,ok,"",gawk --csv 'END { print NR - 1 }' /bench/data/messy/utf8.csv
 utf8,"Non-ASCII text: accents, CJK and emoji",gawk,t03_select,ok,"","gawk --csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/utf8.csv"
 utf8,"Non-ASCII text: accents, CJK and emoji",gawk,t05_filter_num,ok,"",gawk --csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/utf8.csv
@@ -1206,3 +1158,51 @@ utf8,"Non-ASCII text: accents, CJK and emoji",zsv,t05_filter_num,ok,"",zsv sql /
 utf8,"Non-ASCII text: accents, CJK and emoji",zsv,t06_filter_str,ok,"","zsv sql /bench/data/messy/utf8.csv ""SELECT * FROM data WHERE category = 'C07'"""
 utf8,"Non-ASCII text: accents, CJK and emoji",zsv,t13_groupby_low,ok,"","zsv sql /bench/data/messy/utf8.csv 'SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM data GROUP BY category'"
 utf8,"Non-ASCII text: accents, CJK and emoji",zsv,t15_distinct,unsupported,no implementation,""
+all_quoted,"Every field quoted, numbers too",frawk,t01_count,ok,"",frawk -i csv 'END { print NR - 1 }' /bench/data/messy/all_quoted.csv
+all_quoted,"Every field quoted, numbers too",frawk,t03_select,ok,"","frawk -i csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/all_quoted.csv"
+all_quoted,"Every field quoted, numbers too",frawk,t05_filter_num,ok,"",frawk -i csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/all_quoted.csv
+all_quoted,"Every field quoted, numbers too",frawk,t06_filter_str,ok,"","frawk -i csv 'NR == 1 || $3 == ""C07""' /bench/data/messy/all_quoted.csv"
+all_quoted,"Every field quoted, numbers too",frawk,t13_groupby_low,ok,"","frawk -i csv 'NR > 1 { n[$3]++; s[$3] += $4; t[$3] += $5 } END { print ""category,n,sum_v_int,mean_v_float""; for (c in n) print c "","" n[c] "","" s[c] "","" (t[c] / n[c]); }' /bench/data/messy/all_quoted.csv"
+all_quoted,"Every field quoted, numbers too",frawk,t15_distinct,ok,"","frawk -i csv 'NR == 1 { print ""name""; next } !seen[$8]++ { print $8 }' /bench/data/messy/all_quoted.csv"
+bom,A UTF-8 byte order mark before the header,frawk,t01_count,ok,"",frawk -i csv 'END { print NR - 1 }' /bench/data/messy/bom.csv
+bom,A UTF-8 byte order mark before the header,frawk,t03_select,ok,"","frawk -i csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/bom.csv"
+bom,A UTF-8 byte order mark before the header,frawk,t05_filter_num,ok,"",frawk -i csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/bom.csv
+bom,A UTF-8 byte order mark before the header,frawk,t06_filter_str,ok,"","frawk -i csv 'NR == 1 || $3 == ""C07""' /bench/data/messy/bom.csv"
+bom,A UTF-8 byte order mark before the header,frawk,t13_groupby_low,ok,"","frawk -i csv 'NR > 1 { n[$3]++; s[$3] += $4; t[$3] += $5 } END { print ""category,n,sum_v_int,mean_v_float""; for (c in n) print c "","" n[c] "","" s[c] "","" (t[c] / n[c]); }' /bench/data/messy/bom.csv"
+bom,A UTF-8 byte order mark before the header,frawk,t15_distinct,ok,"","frawk -i csv 'NR == 1 { print ""name""; next } !seen[$8]++ { print $8 }' /bench/data/messy/bom.csv"
+crlf,Windows line endings (CRLF),frawk,t01_count,ok,"",frawk -i csv 'END { print NR - 1 }' /bench/data/messy/crlf.csv
+crlf,Windows line endings (CRLF),frawk,t03_select,ok,"","frawk -i csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/crlf.csv"
+crlf,Windows line endings (CRLF),frawk,t05_filter_num,ok,"",frawk -i csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/crlf.csv
+crlf,Windows line endings (CRLF),frawk,t06_filter_str,ok,"","frawk -i csv 'NR == 1 || $3 == ""C07""' /bench/data/messy/crlf.csv"
+crlf,Windows line endings (CRLF),frawk,t13_groupby_low,ok,"","frawk -i csv 'NR > 1 { n[$3]++; s[$3] += $4; t[$3] += $5 } END { print ""category,n,sum_v_int,mean_v_float""; for (c in n) print c "","" n[c] "","" s[c] "","" (t[c] / n[c]); }' /bench/data/messy/crlf.csv"
+crlf,Windows line endings (CRLF),frawk,t15_distinct,ok,"","frawk -i csv 'NR == 1 { print ""name""; next } !seen[$8]++ { print $8 }' /bench/data/messy/crlf.csv"
+embedded_newline,A quoted field with a line break inside,frawk,t01_count,ok,"",frawk -i csv 'END { print NR - 1 }' /bench/data/messy/embedded_newline.csv
+embedded_newline,A quoted field with a line break inside,frawk,t03_select,ok,"","frawk -i csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/embedded_newline.csv"
+embedded_newline,A quoted field with a line break inside,frawk,t05_filter_num,ok,"",frawk -i csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/embedded_newline.csv
+embedded_newline,A quoted field with a line break inside,frawk,t06_filter_str,ok,"","frawk -i csv 'NR == 1 || $3 == ""C07""' /bench/data/messy/embedded_newline.csv"
+embedded_newline,A quoted field with a line break inside,frawk,t13_groupby_low,ok,"","frawk -i csv 'NR > 1 { n[$3]++; s[$3] += $4; t[$3] += $5 } END { print ""category,n,sum_v_int,mean_v_float""; for (c in n) print c "","" n[c] "","" s[c] "","" (t[c] / n[c]); }' /bench/data/messy/embedded_newline.csv"
+embedded_newline,A quoted field with a line break inside,frawk,t15_distinct,ok,"","frawk -i csv 'NR == 1 { print ""name""; next } !seen[$8]++ { print $8 }' /bench/data/messy/embedded_newline.csv"
+escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",frawk,t01_count,ok,"",frawk -i csv 'END { print NR - 1 }' /bench/data/messy/escaped_quote.csv
+escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",frawk,t03_select,ok,"","frawk -i csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/escaped_quote.csv"
+escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",frawk,t05_filter_num,ok,"",frawk -i csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/escaped_quote.csv
+escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",frawk,t06_filter_str,ok,"","frawk -i csv 'NR == 1 || $3 == ""C07""' /bench/data/messy/escaped_quote.csv"
+escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",frawk,t13_groupby_low,ok,"","frawk -i csv 'NR > 1 { n[$3]++; s[$3] += $4; t[$3] += $5 } END { print ""category,n,sum_v_int,mean_v_float""; for (c in n) print c "","" n[c] "","" s[c] "","" (t[c] / n[c]); }' /bench/data/messy/escaped_quote.csv"
+escaped_quote,"A quoted field with escaped double quotes: ""ada """"jr"""" lovelace""",frawk,t15_distinct,ok,"","frawk -i csv 'NR == 1 { print ""name""; next } !seen[$8]++ { print $8 }' /bench/data/messy/escaped_quote.csv"
+no_final_newline,No line break after the last row,frawk,t01_count,ok,"",frawk -i csv 'END { print NR - 1 }' /bench/data/messy/no_final_newline.csv
+no_final_newline,No line break after the last row,frawk,t03_select,ok,"","frawk -i csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/no_final_newline.csv"
+no_final_newline,No line break after the last row,frawk,t05_filter_num,ok,"",frawk -i csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/no_final_newline.csv
+no_final_newline,No line break after the last row,frawk,t06_filter_str,ok,"","frawk -i csv 'NR == 1 || $3 == ""C07""' /bench/data/messy/no_final_newline.csv"
+no_final_newline,No line break after the last row,frawk,t13_groupby_low,ok,"","frawk -i csv 'NR > 1 { n[$3]++; s[$3] += $4; t[$3] += $5 } END { print ""category,n,sum_v_int,mean_v_float""; for (c in n) print c "","" n[c] "","" s[c] "","" (t[c] / n[c]); }' /bench/data/messy/no_final_newline.csv"
+no_final_newline,No line break after the last row,frawk,t15_distinct,ok,"","frawk -i csv 'NR == 1 { print ""name""; next } !seen[$8]++ { print $8 }' /bench/data/messy/no_final_newline.csv"
+quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",frawk,t01_count,ok,"",frawk -i csv 'END { print NR - 1 }' /bench/data/messy/quoted_comma.csv
+quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",frawk,t03_select,ok,"","frawk -i csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/quoted_comma.csv"
+quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",frawk,t05_filter_num,ok,"",frawk -i csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/quoted_comma.csv
+quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",frawk,t06_filter_str,ok,"","frawk -i csv 'NR == 1 || $3 == ""C07""' /bench/data/messy/quoted_comma.csv"
+quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",frawk,t13_groupby_low,ok,"","frawk -i csv 'NR > 1 { n[$3]++; s[$3] += $4; t[$3] += $5 } END { print ""category,n,sum_v_int,mean_v_float""; for (c in n) print c "","" n[c] "","" s[c] "","" (t[c] / n[c]); }' /bench/data/messy/quoted_comma.csv"
+quoted_comma,"A quoted field with a comma: ""janssens, jeroen""",frawk,t15_distinct,wrong,"rows have [1, 2] columns, expected 1","frawk -i csv 'NR == 1 { print ""name""; next } !seen[$8]++ { print $8 }' /bench/data/messy/quoted_comma.csv"
+utf8,"Non-ASCII text: accents, CJK and emoji",frawk,t01_count,ok,"",frawk -i csv 'END { print NR - 1 }' /bench/data/messy/utf8.csv
+utf8,"Non-ASCII text: accents, CJK and emoji",frawk,t03_select,ok,"","frawk -i csv 'BEGIN { OFS = "","" } { print $1, $9 }' /bench/data/messy/utf8.csv"
+utf8,"Non-ASCII text: accents, CJK and emoji",frawk,t05_filter_num,ok,"",frawk -i csv 'NR == 1 || ($5 > 50 && $4 < 10)' /bench/data/messy/utf8.csv
+utf8,"Non-ASCII text: accents, CJK and emoji",frawk,t06_filter_str,ok,"","frawk -i csv 'NR == 1 || $3 == ""C07""' /bench/data/messy/utf8.csv"
+utf8,"Non-ASCII text: accents, CJK and emoji",frawk,t13_groupby_low,ok,"","frawk -i csv 'NR > 1 { n[$3]++; s[$3] += $4; t[$3] += $5 } END { print ""category,n,sum_v_int,mean_v_float""; for (c in n) print c "","" n[c] "","" s[c] "","" (t[c] / n[c]); }' /bench/data/messy/utf8.csv"
+utf8,"Non-ASCII text: accents, CJK and emoji",frawk,t15_distinct,ok,"","frawk -i csv 'NR == 1 { print ""name""; next } !seen[$8]++ { print $8 }' /bench/data/messy/utf8.csv"
