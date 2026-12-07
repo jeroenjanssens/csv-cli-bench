@@ -1,5 +1,5 @@
 // csv-cli-bench results site. Plain JavaScript, Observable Plot and d3.
-// All state lives in the URL (#/view/arg?size=&mode=&metric=), so every view
+// All state lives in the URL (#/view/arg?machine=&size=&mode=&metric=), so every view
 // can be linked to and every screenshot traced back to its scenario.
 // Untrusted text (commands, tool output) is only ever set with textContent.
 
@@ -59,8 +59,10 @@ const METRICS = {
 const BAD = new Set(["wrong", "error", "timeout", "oom"]);
 
 // ---- state ----------------------------------------------------------------------
-let D, cellIndex, toolsById, tasksById, sizes, dataTasks;
-const state = {view: "overview", arg: null, size: null, mode: "multi", metric: "wall", kinds: null, hl: null};
+// INDEX: the machines and their runs (data.json). D: the run of the chosen machine.
+let INDEX, D, cellIndex, toolsById, tasksById, sizes, dataTasks;
+const runs = new Map();  // file -> Promise of the run's data
+const state = {view: "overview", arg: null, machine: null, size: null, mode: "multi", metric: "wall", kinds: null, hl: null};
 
 function readHash() {
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
@@ -68,13 +70,28 @@ function readHash() {
   const q = new URLSearchParams(query || "");
   state.view = ["overview", "task", "tool", "correctness", "about"].includes(v) ? v : "overview";
   state.arg = arg ? decodeURIComponent(arg) : null;
-  state.size = +(q.get("size") || sizes.at(-1));
-  if (!sizes.includes(state.size)) state.size = sizes.at(-1);
+  state.machine = INDEX.runs.some((r) => r.machine === q.get("machine")) ? q.get("machine") : INDEX.runs[0].machine;
+  state.size = +(q.get("size") || 0);  // checked against the run's sizes once it is loaded
   state.mode = q.get("mode") === "single" ? "single" : "multi";
   state.metric = METRICS[q.get("metric")] ? q.get("metric") : "wall";
 }
+async function loadRun() {
+  const entry = INDEX.runs.find((r) => r.machine === state.machine);
+  if (!runs.has(entry.file)) runs.set(entry.file, fetch(entry.file).then((r) => r.json()));
+  D = await runs.get(entry.file);
+  D.tasks = INDEX.tasks;
+  D.entry = entry;
+  cellIndex = new Map(D.cells.map((c) => [key(c.tool, c.task, c.size, c.mode), c]));
+  toolsById = new Map(D.tools.map((t) => [t.id, t]));
+  tasksById = new Map(D.tasks.map((t) => [t.id, t]));
+  sizes = [...new Set(D.cells.filter((c) => c.task !== "t00_one").map((c) => c.size))].sort((a, b) => a - b);
+  dataTasks = D.tasks.filter((t) => t.id !== "t00_one");
+  if (!sizes.includes(state.size)) state.size = sizes.at(-1);
+  if (state.kinds) state.kinds = new Set([...state.kinds].filter((k) => D.tools.some((t) => t.kind === k)));
+  if (state.kinds && !state.kinds.size) state.kinds = null;
+}
 function link(v, arg, extra = {}) {
-  const q = new URLSearchParams({size: state.size, mode: state.mode, metric: state.metric, ...extra});
+  const q = new URLSearchParams({machine: state.machine, size: state.size, mode: state.mode, metric: state.metric, ...extra});
   return `#/${v}${arg ? "/" + encodeURIComponent(arg) : ""}?${q}`;
 }
 function go(v, arg) { location.hash = link(v, arg); }
@@ -163,23 +180,109 @@ function cellTip(c) {
   return nodes;
 }
 
+// ---- the machine -------------------------------------------------------------------------
+const shortCpu = (s) => (s || "unknown CPU").replace(/\((R|TM|tm|r)\)|\bCPU\b|\bProcessor\b|@.*$|\d+-Core/g, "").replace(/\s+/g, " ").trim();
+const osName = (mc) => {
+  const host = (mc.os?.host || "").replace(/\s*\(.*\)$/, ""), v = mc.os?.virtualization;
+  return v && v !== "none" ? (host ? `${host} in ${v}` : v) : host || "unknown OS";
+};
+function coreText(mc) {
+  const kinds = mc.cpu?.core_types || [];
+  const parts = kinds.length > 1 ? kinds.map((k) => `${k.cores ?? k.threads} ${k.type === "performance" ? "P" : k.type === "efficiency" ? "E" : k.type}`) : [];
+  const n = mc.cpu?.threads;
+  return [parts.length ? `${parts.join(" + ")} cores` : null, n ? plural(n, "thread") : null].filter(Boolean).join(", ");
+}
+function machineSummary(mc) {
+  const mem = mc.memory?.host_total_bytes || mc.memory?.total_bytes;
+  const ct = coreText(mc);
+  return `${shortCpu(mc.cpu?.host_model || mc.cpu?.model)}${ct ? ` (${ct})` : ""}${mem ? `, ${fmtBytes(mem)}` : ""} · ${osName(mc)}`;
+}
+// CPU of a core list like "0-15,32" -> does it contain cpu?
+const inCpus = (list, cpu) => (list || "").split(",").some((p) => {
+  const [a, b] = p.split("-").map(Number);
+  return b === undefined ? a === cpu : cpu >= a && cpu <= b;
+});
+function machineCard(mc, meta) {
+  const cpu = mc.cpu || {}, mem = mc.memory || {}, os = mc.os || {}, st = mc.settings || {}, sys = mc.system || {}, sto = mc.storage || {};
+  const list = (xs) => (xs || []).filter(Boolean).join(", ");
+  const rows = [
+    ["Machine", mc.label],
+    ["System", list([sys.sys_vendor, sys.product_name, sys.host_model && sys.host_model !== sys.product_name ? `host ${sys.host_model}` : null])],
+    ["Board", list([sys.board_vendor, sys.board_name])],
+    ["Firmware", list([sys.bios_vendor, sys.bios_version, sys.bios_date])],
+    ["CPU", list([cpu.host_model && cpu.host_model !== cpu.model ? `${cpu.host_model} (host)` : null, cpu.model, cpu.architecture])],
+    ["Cores", (cpu.core_types || []).length ? h("ul", {class: "plain"}, cpu.core_types.map((k) => h("li", {},
+      `${k.type}: ${k.cores ? `${plural(k.cores, "core")}, ` : ""}${plural(k.threads, "thread")}${k.max_mhz ? `, up to ${k.max_mhz} MHz` : ""} (CPUs ${k.cpus})`)))
+      : coreText(mc)],
+    ["Caches", list(Object.entries(cpu.caches || {}).map(([k, v]) => `${k} ${v}`))],
+    ["CPU flags", list(cpu.flags)], ["Microcode", cpu.microcode],
+    ["Memory", list([mem.total_bytes ? `${fmtBytes(mem.total_bytes)}${mem.host_total_bytes && mem.host_total_bytes !== mem.total_bytes ? " visible to Linux" : ""}` : null,
+      mem.host_total_bytes && mem.host_total_bytes !== mem.total_bytes ? `${fmtBytes(mem.host_total_bytes)} in the host` : null,
+      mem.swap_bytes !== undefined && mem.swap_bytes !== null ? `swap ${fmtBytes(mem.swap_bytes) || "0"}` : null,
+      mem.numa_nodes ? plural(mem.numa_nodes, "NUMA node") : null])],
+    ["Operating system", os.host], ["Kernel", list([os.kernel, os.kernel_version])],
+    ["Virtualization", os.virtualization],
+    ["Container", os.container ? list([os.container.runtime, os.container.image_os, os.container.glibc ? `glibc ${os.container.glibc}` : null]) : null],
+    ["Frequency", list([st.scaling_driver, (st.governors || []).length ? `governor ${st.governors.join("/")}` : null,
+      (st.energy_performance_preference || []).length ? `EPP ${st.energy_performance_preference.join("/")}` : null,
+      st.turbo ? `turbo ${st.turbo}` : null])],
+    ["SMT", st.smt], ["Transparent huge pages", mem.transparent_hugepages],
+    ["Kernel command line", st.kernel_cmdline ? h("code", {}, st.kernel_cmdline) : null],
+    ["Data on", list([sto.fstype, sto.device?.model, sto.device ? (sto.device.rotational ? "rotational" : "solid state") : null, sto.source])],
+    ["One thread = CPU", meta.pinned_cpu === undefined || meta.pinned_cpu === null ? null :
+      `${meta.pinned_cpu}${(cpu.core_types || []).length > 1 ? `, a ${(cpu.core_types.find((k) => inCpus(k.cpus, meta.pinned_cpu)) || {}).type || "?"} core` : ""}`],
+  ].filter(([, v]) => v !== null && v !== undefined && v !== "");
+  const vulns = Object.entries(mc.vulnerabilities || {});
+  return h("div", {class: "card"}, h("h2", {}, "Machine"),
+    mc.partial ? h("p", {class: "muted"}, "Recorded before runs saved a full machine description: only what the run's environment file has.") : null,
+    h("dl", {class: "meta"}, rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
+    vulns.length ? h("details", {}, h("summary", {}, "CPU vulnerability mitigations"),
+      h("dl", {class: "meta"}, vulns.flatMap(([k, v]) => [h("dt", {}, k.replaceAll("_", " ")), h("dd", {}, v)]))) : null,
+    mc.raw?.lscpu ? h("details", {}, h("summary", {}, "lscpu"), h("pre", {class: "sql"}, mc.raw.lscpu)) : null,
+    mc.raw?.lscpu_extended ? h("details", {}, h("summary", {}, "lscpu --extended"), h("pre", {class: "sql"}, mc.raw.lscpu_extended)) : null,
+    mc.partial ? null : h("p", {}, h("a", {href: `${meta.repo}/blob/main/${meta.run}/machine.json`}, "machine.json"),
+      h("span", {class: "muted"}, ", as the run recorded it. Machine ID "), h("code", {}, mc.id)));
+}
+
+// The scenario bar sticks under the header; it gets a shadow once it does.
+function stickyScenario() {
+  const top = $(".top"), bar = $(".scenario");
+  const setTop = () => document.documentElement.style.setProperty("--top-h", `${top.offsetHeight}px`);
+  new ResizeObserver(setTop).observe(top);
+  setTop();
+  let queued = false;
+  addEventListener("scroll", () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { bar.classList.toggle("stuck", bar.getBoundingClientRect().top <= top.offsetHeight + 0.5); queued = false; });
+  }, {passive: true});
+}
+
 // ---- scenario bar ----------------------------------------------------------------------
 function renderScenario() {
-  const sel = $("#size");
-  if (!sel.options.length) {
-    for (const s of sizes) sel.append(h("option", {value: s}, `${s.toLocaleString("en-US")}`));
+  const msel = $("#machine"), sel = $("#size");
+  if (!msel.options.length) {
+    for (const r of INDEX.runs) msel.append(h("option", {value: r.machine}, r.label));
+    msel.disabled = INDEX.runs.length < 2;
+    msel.addEventListener("change", () => { state.machine = msel.value; location.hash = link(state.view, state.arg); });
     sel.addEventListener("change", () => { state.size = +sel.value; location.hash = link(state.view, state.arg); });
     for (const name of ["mode", "metric"]) {
       document.querySelectorAll(`input[name=${name}]`).forEach((el) =>
         el.addEventListener("change", () => { state[name] = el.value; location.hash = link(state.view, state.arg); }));
     }
   }
+  if (sel.dataset.run !== D.entry.file) {  // the sizes of this machine's run
+    sel.replaceChildren(...sizes.map((s) => h("option", {value: s}, `${s.toLocaleString("en-US")}`)));
+    sel.dataset.run = D.entry.file;
+  }
+  msel.value = state.machine;
   sel.value = state.size;
   document.querySelector(`input[name=mode][value=${state.mode}]`).checked = true;
   document.querySelector(`input[name=metric][value=${state.metric}]`).checked = true;
+  $("#download").href = D.entry.file;
   const m = D.meta;
   $("#setup").replaceChildren(
-    `${m.cpu}, ${m.cpus} threads · ${m.platform?.includes("WSL2") ? "Ubuntu 26.04 in WSL2" : m.platform} · `,
+    `${machineSummary(D.machine)} · `,
     `${m.hyperfine} · ${plural(m.rounds, "round")} · ${(m.started || "").slice(0, 10)} · image `,
     h("code", {}, (m.image || "").replace("sha256:", "").slice(0, 12)), " · ",
     h("a", {href: link("about")}, "full setup"));
@@ -550,7 +653,9 @@ function viewAbout() {
   const m = D.meta;
   const rows = [
     ["Run", h("a", {href: `${m.repo}/tree/main/${m.run}`}, m.run)],
-    ["Started", m.started], ["Machine", `${m.cpu}, ${m.cpus} threads`], ["Platform", m.platform], ["Kernel", m.kernel],
+    ["Started", m.started],
+    ["Run by", m.github && !["anonymous", "ci"].includes(m.github) ? h("a", {href: `https://github.com/${encodeURIComponent(m.github)}`}, m.github) : (m.github || "anonymous")],
+    ["Machine", machineSummary(D.machine)], ["Platform", m.platform],
     ["Memory limit", m.memory_limit && m.memory_limit !== "max" ? fmtBytes(+m.memory_limit) : m.memory_limit],
     ["Container image", h("code", {}, m.image)], ["Code", h("a", {href: `${m.repo}/commit/${m.git}`}, m.git)],
     ["Timer", m.hyperfine], ["Rounds", m.rounds], ["Timeout per run", `${m.timeout} s`], ["Shuffle seed", m.seed],
@@ -574,13 +679,16 @@ function viewAbout() {
         h("li", {}, "Limits: 10 minutes and 24 GB per run, no swap.")),
         h("p", {}, h("a", {href: `${m.repo}/blob/main/report/methodology.qmd`}, "The full methodology"), " · ",
           h("a", {href: `${m.repo}/blob/main/PLAN.md`}, "design notes and findings")))),
+    machineCard(D.machine, m),
     h("div", {class: "card"}, h("h2", {}, "Reproduce it"),
       h("p", {}, "Everything runs in one container image with every tool pinned. With Docker (or Podman) and ", h("code", {}, "just"), ":"),
       h("pre", {class: "sql"}, "git clone https://github.com/jeroenjanssens/csv-cli-bench\ncd csv-cli-bench\njust validate   # check every command on small data, in minutes\njust all        # everything: build, generate, validate, time, report"),
-      h("p", {}, "The raw data behind this site: ", h("a", {href: "data.json"}, "data.json"), ", and every run in ",
+      h("p", {}, "The raw data behind this page: ", h("a", {href: D.entry.file}, D.entry.file), ", and every run in ",
         h("a", {href: `${m.repo}/tree/main/${m.run}`}, m.run), ".")),
     h("div", {class: "card"}, h("h2", {}, "Caveats"), h("ul", {},
-      h("li", {}, "One machine: an Intel Core i9-14900K under WSL2. Its P- and E-cores are scheduled by Windows, which adds variance to single-threaded results."),
+      INDEX.runs.length > 1 ? h("li", {}, "Each machine is its own run, with its own tools and settings: compare tools on one machine, not one machine against another.") : null,
+      /WSL/.test(D.machine.os?.virtualization || "") ? h("li", {}, `${shortCpu(D.machine.cpu?.host_model || D.machine.cpu?.model)} under WSL2: Windows decides which physical core runs each of Linux's CPUs, so pinning to one CPU doesn't pin to one core. That adds variance, most of all on a CPU with P- and E-cores.`)
+        : D.machine.os?.virtualization && D.machine.os.virtualization !== "none" ? h("li", {}, `A virtual machine (${D.machine.os.virtualization}): the hypervisor decides which physical core runs each of Linux's CPUs.`) : null,
       h("li", {}, "Up to 100,000 rows, startup time decides most rankings. Large files are where engines differ; those sizes come in the full run."),
       h("li", {}, "The data is synthetic and clean. Real files are messier: see Correctness."))));
 }
@@ -593,15 +701,18 @@ function render() {
 }
 
 async function main() {
-  D = await (await fetch("data.json")).json();
-  cellIndex = new Map(D.cells.map((c) => [key(c.tool, c.task, c.size, c.mode), c]));
-  toolsById = new Map(D.tools.map((t) => [t.id, t]));
-  tasksById = new Map(D.tasks.map((t) => [t.id, t]));
-  sizes = [...new Set(D.cells.filter((c) => c.task !== "t00_one").map((c) => c.size))].sort((a, b) => a - b);
-  dataTasks = D.tasks.filter((t) => t.id !== "t00_one");
+  INDEX = await (await fetch("data.json")).json();
   readHash();
+  await loadRun();
   render();
-  addEventListener("hashchange", () => { const v = state.view; readHash(); render(); if (v !== state.view) scrollTo(0, 0); });
+  addEventListener("hashchange", async () => {
+    const v = state.view;
+    readHash();
+    await loadRun();
+    render();
+    if (v !== state.view) scrollTo(0, 0);
+  });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+  stickyScenario();
 }
 main().catch((e) => { view.replaceChildren(h("p", {}, `Could not load the results: ${e.message}`)); console.error(e); });

@@ -7,8 +7,8 @@ See [PLAN.md](PLAN.md) for the design and the methodology.
 
 ## Results so far
 
-> **Development run.** All 25 tools, 100 to 100,000 rows, 2 rounds, on Beast
-> (Intel Core i9-14900K, Ubuntu 26.04 in WSL2, rootless Podman). The 1M,
+> **Development run.** All 25 tools, 100 to 100,000 rows, 2 rounds, on an
+> Intel Core i9-14900K (Ubuntu 26.04 in WSL2, rootless Podman). The 1M,
 > 10M and 100M sizes come next. At these sizes startup decides most
 > rankings, so don't draw conclusions about large files from them.
 
@@ -18,7 +18,7 @@ See [PLAN.md](PLAN.md) for the design and the methodology.
 </picture>
 
 <!-- results:start -->
-Median wall-clock time with default threads, at 100K rows (Return 1 reads no data). Fastest in bold, – = not supported. Tools ranked as in the heat table. From [`results/beast/20261203T080327Z`](results/beast/20261203T080327Z).
+Median wall-clock time with default threads, at 100K rows (Return 1 reads no data). Fastest in bold, – = not supported. Tools ranked as in the heat table. From [`results/jeroenjanssens/intel-core-i9-14900k-c6eaaf/20261203T080327Z`](results/jeroenjanssens/intel-core-i9-14900k-c6eaaf/20261203T080327Z).
 
 | Tool | Return 1 | Count | Filter, numeric | Sort, numeric | Group by, 20 groups | Join, small |
 |---|---:|---:|---:|---:|---:|---:|
@@ -95,13 +95,19 @@ just build                                   # the image, every tool pinned (doc
 just data 100 1000                           # datasets, checked against datagen/expected.sha256
 just bench --sizes 1000 --tools duckdb polars --tasks t01_count --rounds 1
 just bench --help                            # all options
+just machine                                 # this machine's hardware, OS and settings (machine.json)
 ```
 
-Results go to `results/<host>/<timestamp>/`:
+Results go to `results/<github user>/<machine>/<timestamp>/`. The user is
+`BENCH_GITHUB`, or whoever the GitHub CLI (`gh`) is logged in as, or
+"anonymous"; the machine is `BENCH_MACHINE`, or a name from its CPU and its
+ID (for example `intel-core-i9-14900k-c6eaaf`). No hostname, user name or
+serial number is recorded. To stay anonymous, set `BENCH_GITHUB=anonymous`.
 
 | File | Content |
 |---|---|
-| `env.json` | machine, image, tool versions, data checksums, arguments |
+| `machine.json` | the machine: system and firmware, CPU (core types, frequencies, caches, flags), memory, OS and kernel, virtualization, container runtime, frequency governor, turbo and SMT, the disk holding the data, CPU mitigations, and `lscpu`'s output; `id` identifies the machine across runs |
+| `env.json` | image, tool versions, data checksums, arguments, the machine's `id` |
 | `cells.jsonl` | one line per cell (tool × task × size × thread mode): command, validation status |
 | `hyperfine/…/*.json` | hyperfine's raw output, every run of every round |
 | `measurements.parquet` | every timed run in one table |
@@ -110,12 +116,17 @@ Results go to `results/<host>/<timestamp>/`:
 ## Results site and figures
 
 ```sh
-just report         # figures in report/figures (light and dark), the table above, site/data.json
+just report         # figures in report/figures (light and dark), the table above, the site's data
 just serve          # the results site at http://localhost:8000
 ```
 
 The site (`site/`) is static HTML with Observable Plot and d3 (vendored,
-pinned in `site/vendor/`). It has five views:
+pinned in `site/vendor/`). It publishes one run per machine, the runs
+listed in `report/site-runs.txt` (the first is the default), and the reader
+chooses the machine in the bar at the top, which stays in view while
+scrolling. `site/data.json` is the index; `site/runs/` holds one file per run.
+Runs from before `machine.json` existed get a partial description from
+`env.json`. It has five views:
 
 - **Overview:** a ranking with coverage, startup and messy-CSV scores,
   and every tool on every task.
@@ -124,7 +135,7 @@ pinned in `site/vendor/`). It has five views:
 - **Tools:** one page per tool, with its version, notes, per-task results
   and threads.
 - **Correctness:** validation and the messy-CSV check.
-- **About:** the full setup, and how to reproduce it.
+- **About:** the full setup and the machine, and how to reproduce it.
 
 The URL holds the scenario (size, threads, metric), so every view can be
 linked.

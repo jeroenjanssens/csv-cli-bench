@@ -11,7 +11,7 @@ A *cell* is one (tool, task, size, thread mode). For each cell:
    for several rounds, so drift spreads over all tools.
 
 hyperfine does all timing. This script only schedules, validates and records.
-Results go to results/<host>/<timestamp>/.
+Results go to results/<github user>/<machine>/<timestamp>/ (see bench/machine.py).
 
 Usage: python -m bench.run --sizes 100 1000 [--tools duckdb polars] [--tasks t01_count]
 """
@@ -34,6 +34,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from bench import machine
 from bench.compare import check_scalar_one, compare, parse_csv
 from bench.reference import lookups, reference
 
@@ -211,7 +212,6 @@ def environment(tools: dict[str, dict], args) -> dict:
 
     return {
         "started": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "host": os.environ.get("BENCH_HOST", platform.node()),
         "image": os.environ.get("BENCH_IMAGE", "unknown"),
         "git": os.environ.get("BENCH_GIT", "unknown"),
         "platform": platform.platform(),
@@ -260,10 +260,13 @@ def main(argv: list[str] | None = None) -> int:
     tools = load_tools(args.tools)
     tasks = load_tasks(args.tasks)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    host = os.environ.get("BENCH_HOST", platform.node())
-    outdir = args.out / host / stamp
+    spec = machine.collect(str(args.data))
+    github, name = machine.github_user(), machine.name(spec)
+    outdir = args.out / github / name / stamp
     outdir.mkdir(parents=True)
+    (outdir / "machine.json").write_text(json.dumps(spec, indent=2) + "\n")
     env = environment(tools, args)
+    env.update(github=github, machine_name=name, machine_id=spec["id"])
     (outdir / "env.json").write_text(json.dumps(env, indent=2) + "\n")
     print(f"results: {outdir.relative_to(ROOT)}  (seed {args.seed})", file=sys.stderr)
 

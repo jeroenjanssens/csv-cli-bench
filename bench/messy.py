@@ -2,7 +2,7 @@
 
 Runs a few tasks on each file in data/messy/ (one quirk per file, see
 datagen/messy.py) and compares the output with the reference. Nothing is
-timed. Writes messy.jsonl and messy.csv to results/<host>/<timestamp>-messy/.
+timed. Writes messy.jsonl and messy.csv to results/<github user>/<machine>/<timestamp>-messy/.
 
 Usage: python -m bench.messy [--tools gawk mawk]
 """
@@ -11,13 +11,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
-import platform
 import sys
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 
+from bench import machine
 from bench.run import ROOT, build_cell, load_tasks, load_tools, validate
 
 TASKS = ["t01_count", "t03_select", "t05_filter_num", "t06_filter_str", "t13_groupby_low", "t15_distinct"]
@@ -40,8 +39,10 @@ def main(argv: list[str] | None = None) -> int:
     descriptions = dict(line.split("\t", 1) for line in (args.data / "INDEX.tsv").read_text().splitlines())
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    outdir = args.out / os.environ.get("BENCH_HOST", platform.node()) / f"{stamp}-messy"
+    spec = machine.collect(str(args.data))
+    outdir = args.out / machine.github_user() / machine.name(spec) / f"{stamp}-messy"
     outdir.mkdir(parents=True)
+    (outdir / "machine.json").write_text(json.dumps(spec, indent=2) + "\n")
     refs: dict = {}
     rows = []
     for path in files:

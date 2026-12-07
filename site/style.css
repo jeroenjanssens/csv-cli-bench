@@ -75,11 +75,17 @@ small, .muted { color: var(--text-2); }
   font-size: .9rem;
 }
 
+/* Sticks under the header (--top-h, set by app.js), so the scenario stays in view. */
 .scenario {
   display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.4rem;
   margin: 1rem 1.5rem 0; padding: .7rem 1rem; background: var(--surface);
   border: 1px solid var(--border); border-radius: 8px;
+  position: sticky; top: var(--top-h, 3rem); z-index: 4; transition: box-shadow .15s;
 }
+.scenario.stuck { border-radius: 0 0 8px 8px; box-shadow: 0 6px 14px -8px rgba(0, 0, 0, .3); }
+#machine { max-width: 26rem; }
+#machine:disabled { opacity: 1; }
+ul.plain { margin: 0; padding: 0; list-style: none; }
 .scenario label { display: inline-flex; align-items: center; gap: .4rem; }
 .scenario select { font: inherit; padding: .2rem .4rem; border-radius: 4px; border: 1px solid var(--axis); background: var(--surface); color: var(--text); }
 .seg { display: inline-flex; border: 0; padding: 0; margin: 0; align-items: center; gap: 0; }
@@ -179,4 +185,19 @@ footer { padding: 1rem 1.5rem 2rem; font-size: .82rem; color: var(--text-2); }
 .plot svg { overflow: visible; }
 figure { margin: 0; }
 figcaption { font-size: .82rem; color: var(--text-2); margin-top: .3rem; max-width: 80ch; }
-@media (max-width: 720px) { .top { flex-wrap: wrap; } .grid2 { grid-template-columns: 1fr; } }
+.seg label { white-space: nowrap; }
+@media (max-width: 720px) {
+  .grid2 { grid-template-columns: 1fr; }
+  /* Two compact lines for the header, and a compact scenario bar: both stick. */
+  .top { flex-wrap: wrap; gap: .2rem 1rem; padding: .45rem 1rem; }
+  .top nav { order: 3; flex-basis: 100%; overflow-x: auto; gap: .9rem; }
+  .repo { margin-left: auto; }
+  .banner { margin: .6rem 1rem 0; }
+  .scenario { margin: .6rem 1rem 0; padding: .5rem .7rem; gap: .4rem .8rem; font-size: .88rem; }
+  .scenario label { min-width: 0; }
+  #machine { max-width: calc(100vw - 8rem); }
+  .seg legend { margin-right: .35rem; }
+  .seg label { padding: .15rem .45rem; font-size: .82rem; }
+  .scenario.stuck .setup { display: none; }
+  main { padding: .5rem 1rem 2rem; }
+}

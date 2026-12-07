@@ -34,7 +34,8 @@ jobs:
       - name: Validate every tool on every task
         run: just validate
         env:
-          BENCH_HOST: ci
+          BENCH_GITHUB: ci
+          BENCH_MACHINE: github-runner
           BENCH_MEMORY: 6g
       - name: Fail on wrong answers or errors
         run: |
@@ -43,7 +44,7 @@ jobs:
           known = {(t["name"], k) for f in glob.glob("tools/*.toml")
                    for t in [tomllib.load(open(f, "rb"))] for k in t.get("known_wrong", [])}
           bad = []
-          for f in glob.glob("results/ci/*Z/cells.jsonl"):
+          for f in glob.glob("results/ci/*/*Z/cells.jsonl"):
               for line in open(f):
                   c = json.loads(line)
                   if c["status"] not in ("ok", "unsupported") and (c["tool"], c["task"]) not in known:

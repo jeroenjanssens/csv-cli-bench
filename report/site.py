@@ -1,6 +1,12 @@
-"""Build the data for the results site (site/data.json) from one results run.
+"""Build the data for the results site from the published results runs.
 
-Usage: uv run --group report python -m report.site [results/<host>/<stamp>]
+Usage: uv run --group report python -m report.site [results/<user>/<machine>/<stamp> ...]
+
+The runs are the arguments, or else the ones listed in report/site-runs.txt
+(one per line, the first is the default), or else the latest run. One run
+per machine: the site lets the reader choose the machine. site/data.json is
+the index (the machines, their runs and the tasks); site/runs/<user>/<machine>/<stamp>.json
+holds one run.
 
 Per cell (tool x task x size x thread mode): status, the exact command, the
 median of all timed runs with a 95% confidence interval, quartiles, CPU time,
@@ -25,10 +31,11 @@ from pathlib import Path
 
 import polars as pl
 
-from report.data import RENAMED, ROOT, latest_messy, latest_run, load_messy, renamed
+from report.data import RENAMED, ROOT, latest_run, load_machine, load_messy, messy_for, renamed
 from report.style import TOOL_LABEL, TOOL_ORDER
 
-OUT = ROOT / "site" / "data.json"
+SITE = ROOT / "site"
+RUNS_FILE = ROOT / "report" / "site-runs.txt"
 
 KIND = {
     "duckdb": "SQL engine", "polars": "SQL engine", "clickhouse": "SQL engine", "datafusion": "SQL engine",
@@ -157,7 +164,8 @@ def build(run: Path) -> dict:
         if t["version"] not in (t["version_output"] or ""):
             print(f"warning: {t['id']} is pinned at {t['version']}, but reports {t['version_output']!r}", file=sys.stderr)
 
-    messy_dir = latest_messy(env.get("host"))
+    spec = load_machine(run)
+    messy_dir = messy_for(run, spec)
     messy = load_messy(messy_dir).to_dicts() if messy_dir else []
     quirks = {}
     if messy_dir and (ROOT / "data" / "messy" / "INDEX.tsv").exists():
@@ -168,15 +176,16 @@ def build(run: Path) -> dict:
     args = env.get("args", {})
     return {
         "meta": {
-            "run": str(run.relative_to(ROOT)), "started": env.get("started"), "host": env.get("host"),
+            "run": str(run.relative_to(ROOT)), "started": env.get("started"), "github": env.get("github"),
             "cpu": env.get("host_cpu") or env.get("cpu_model"), "cpus": env.get("cpus"),
             "memory_limit": env.get("cgroup_memory_max"), "kernel": env.get("kernel"),
             "platform": env.get("platform"), "image": env.get("image"), "git": env.get("git"),
             "hyperfine": env.get("hyperfine"), "rounds": args.get("rounds"), "timeout": args.get("timeout"),
-            "seed": args.get("seed"), "merged": env.get("merged", []),
+            "seed": args.get("seed"), "pinned_cpu": args.get("cpu"), "merged": env.get("merged", []),
             "messy_run": str(messy_dir.relative_to(ROOT)) if messy_dir else None,
             "repo": "https://github.com/jeroenjanssens/csv-cli-bench",
         },
+        "machine": spec,
         "tasks": [{"id": k, "short": v.get("short", k), "title": v["title"], "group": v.get("group"),
                    "description": v.get("description", ""), "ordered": v.get("ordered", False),
                    "order_by": v.get("order_by"), "reference_sql": v.get("reference_sql", "").strip()}
@@ -188,13 +197,49 @@ def build(run: Path) -> dict:
     }
 
 
+def published_runs(argv: list[str]) -> list[Path]:
+    if argv:
+        return [Path(a).resolve() for a in argv]
+    if RUNS_FILE.exists():
+        lines = [l.split("#")[0].strip() for l in RUNS_FILE.read_text().splitlines()]
+        return [(ROOT / l).resolve() for l in lines if l]
+    return [latest_run()]
+
+
 def main(argv: list[str]) -> int:
-    run = Path(argv[0]).resolve() if argv else latest_run()
-    data = build(run)
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(data, separators=(",", ":"), allow_nan=False, default=str))
-    print(f"wrote {OUT.relative_to(ROOT)} ({OUT.stat().st_size / 1e6:.1f} MB, {len(data['cells'])} cells)",
-          file=sys.stderr)
+    runs = published_runs(argv)
+    tasks = None
+    index = []
+    for run in runs:
+        data = build(run)
+        tasks = data.pop("tasks")
+        spec = data["machine"]
+        key = str(run.parent.relative_to(ROOT / "results"))  # <user>/<machine>
+        if any(r["machine"] == key for r in index):
+            sys.exit(f"{run.relative_to(ROOT)}: a second run on machine {key}; publish one per machine")
+        out = SITE / "runs" / run.relative_to(ROOT / "results").with_suffix(".json")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(data, separators=(",", ":"), allow_nan=False, default=str))
+        sizes = sorted({c["size"] for c in data["cells"] if c["task"] != "t00_one"})
+        index.append({"machine": key, "machine_id": spec["id"], "label": spec["label"], "github": data["meta"]["github"],
+                      "partial": bool(spec.get("partial")),
+                      "run": data["meta"]["run"], "file": str(out.relative_to(SITE)), "started": data["meta"]["started"],
+                      "tools": len(data["tools"]), "sizes": sizes, "rounds": data["meta"]["rounds"]})
+        print(f"wrote {out.relative_to(ROOT)} ({out.stat().st_size / 1e6:.1f} MB, {len(data['cells'])} cells): {spec['label']}",
+              file=sys.stderr)
+    for r in index:  # the same hardware and OS twice: say whose
+        if sum(o["label"] == r["label"] for o in index) > 1:
+            r["label"] += f" ({r['github'] or 'anonymous'})"
+    # Runs no longer published leave stale files behind.
+    keep = {SITE / r["file"] for r in index}
+    for f in (SITE / "runs").rglob("*.json"):
+        if f not in keep:
+            f.unlink()
+    for d in sorted((SITE / "runs").rglob("*"), key=lambda p: -len(p.parts)):
+        if d.is_dir() and not any(d.iterdir()):
+            d.rmdir()
+    (SITE / "data.json").write_text(json.dumps({"runs": index, "tasks": tasks}, separators=(",", ":"), allow_nan=False))
+    print(f"wrote site/data.json ({len(index)} machines)", file=sys.stderr)
     return 0
 
 

@@ -9,6 +9,8 @@ from pathlib import Path
 
 import polars as pl
 
+from bench import machine
+
 ROOT = Path(__file__).resolve().parent.parent
 
 # Tools that were renamed: runs recorded before the rename use the old ID.
@@ -18,16 +20,34 @@ RENAMED = {"rush-run": "rush-run-dplyr"}
 def renamed(df: pl.DataFrame) -> pl.DataFrame:
     return df.with_columns(pl.col("tool").replace(RENAMED)) if "tool" in df.columns else df
 
-def latest_run(host: str | None = None) -> Path:
-    runs = sorted((ROOT / "results").glob(f"{host or '*'}/*Z/summary.csv"), key=lambda p: p.parent.name)
+
+def latest_run() -> Path:
+    """The newest timed run, of any user and machine (results/<user>/<machine>/<stamp>)."""
+    runs = sorted((ROOT / "results").glob("*/*/*Z/summary.csv"), key=lambda p: p.parent.name)
     if not runs:
         sys.exit("no results yet: run `just quick` first")
     return runs[-1].parent
 
 
-def latest_messy(host: str | None = None) -> Path | None:
-    runs = sorted((ROOT / "results").glob(f"{host or '*'}/*-messy/messy.jsonl"), key=lambda p: p.parent.name)
-    return runs[-1].parent if runs else None
+def messy_for(run: Path, spec: dict | None = None) -> Path | None:
+    """The latest messy-CSV check next to a run, on the same machine (same ID, or both from before machine.json)."""
+    spec = spec or load_machine(run)
+    for d in sorted(run.parent.glob("*-messy"), key=lambda p: p.name, reverse=True):
+        if not (d / "messy.jsonl").exists():
+            continue
+        if (d / "machine.json").exists():
+            if json.loads((d / "machine.json").read_text()).get("id") == spec["id"]:
+                return d
+        elif spec.get("partial"):
+            return d
+    return None
+
+
+def load_machine(run: Path) -> dict:
+    """The run's machine.json; for runs from before it existed, what env.json has (marked partial)."""
+    if (run / "machine.json").exists():
+        return json.loads((run / "machine.json").read_text())
+    return machine.from_env(json.loads((run / "env.json").read_text()))
 
 
 def load_messy(run: Path) -> pl.DataFrame:

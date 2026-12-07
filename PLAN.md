@@ -265,7 +265,7 @@ consistent value. Results that fail are reported as ✗, not timed.
 
 ## 6. Hardware and environment
 
-**Beast** (checked over SSH):
+**The benchmark machine** (checked over SSH):
 
 - Intel i9-14900K: 8 P-cores and 16 E-cores, 32 threads. This is a hybrid
   CPU.
@@ -287,15 +287,14 @@ consistent value. Results that fail are reported as ✗, not timed.
 **Recommendation:**
 
 - **Develop and smoke-test** on the Mac and in WSL2.
-- **Do the published run on Beast booted into native Linux**: a second
+- **Do the published run on the benchmark machine booted into native Linux**: a second
   install or a USB/NVMe Ubuntu 26.04, with the performance governor, the
   same container image, and P-cores used for pinning (`taskset` to the
   P-core CPU IDs, found with `lscpu -e`).
 - Also check that the BIOS has the current Intel microcode for the 13th/14th
   generation instability issue. Dell BIOS 1.29 most likely does.
 - If native Linux is not an option: raise the WSL memory to about 56 GB in
-  `.wslconfig` (managed by the homelab repo, Ansible role `wsl-base` /
-  bootstrap), use the "Ultimate/High performance" power plan, pause Windows
+  `.wslconfig`, use the "Ultimate/High performance" power plan, pause Windows
   Update, and document the setup as WSL2.
 
 **Second platform:** also run on the Apple Silicon Mac (arm64 image,
@@ -342,7 +341,7 @@ example 24 GB), and anything over it is OOM.
   tools/<tool>.toml                       # per tool: version cmd, thread knobs, one command per task
   bench/                                  # Python (uv) orchestrator → hyperfine → results/raw/*.json
   validate/                               # normalization and comparison
-  results/<host>/<timestamp>/             # raw JSON + env metadata (committed)
+  results/<user>/<machine>/<timestamp>/   # raw JSON + env and machine metadata (committed)
   report/                                 # Quarto blog post + interactive site
   justfile
   ```
@@ -413,14 +412,14 @@ example 24 GB), and anything over it is OOM.
    mlr), generator, 3 tasks, end to end at ≤100k rows on the Mac.
 2. All tasks for the core tools, validation, nasty-CSV matrix.
 3. Remaining tools, thread modes, rounds, time budget and skip logic.
-4. Beast setup (native Linux or a tuned WSL2), full run.
+4. Benchmark machine setup (native Linux or a tuned WSL2), full run.
 5. Analysis notebooks, figures, interactive site.
 6. Maintainer review, rerun, publish the blog post and site, tag the
    release with the image digest.
 
 ## 11. Decisions made (2026-12-02)
 
-- **Platform:** WSL2 on Beast for now. An AWS instance may come later.
+- **Platform:** WSL2 on the benchmark machine for now. An AWS instance may come later.
   A fixed instance type such as a `.metal` instance has no hybrid cores,
   and others can rent the same machine, which helps reproducibility.
 - **Tools:** all of them, including xsv and csvkit.
@@ -486,7 +485,7 @@ No open decisions remain.
   task, per-tool small multiples (highlight against gray), and a pass/fail
   matrix for messy CSV. No per-tool hues past eight tools.
 
-**Milestone 3, validated (2026-12-02):** 25 tools pass validation on Beast
+**Milestone 3, validated (2026-12-02):** 25 tools pass validation on the benchmark machine
 (1,000 rows): every supported task is correct, except frawk's t20.
 
 - New tools: qsv 30.0.0, xan 0.61.0, clickhouse-local 26.9, DataFusion CLI
@@ -518,7 +517,7 @@ No open decisions remain.
     cache).
   - One timed run when a run takes over 60 s.
   - Projected from the 1M round: about 8 h at 10M and 24 h at 100M on
-    Beast, plus about 6 h for the smaller sizes.
+    the benchmark machine, plus about 6 h for the smaller sizes.
 - The 1M round took 5.4 h. csvkit alone took 2.6 h (`csvsql` takes about
   2 min per call at 1M rows). csvq timed out on the large join.
 
@@ -561,7 +560,7 @@ No open decisions remain.
 - Polars CLI has a long tail with default threads. Counting 100k rows on
   the 4-CPU VM, 33% of the runs take more than twice the median (up to
   75 ms against 9.9 ms); with one thread, none do. Probably its thread
-  pool competing for the VM's CPUs. Check on Beast. This is why we report
+  pool competing for the VM's CPUs. Check on the benchmark machine. This is why we report
   medians and show every run.
 - Polars CLI uses about 58 MiB of memory just to print 1, and DuckDB
   about 76 MiB; Miller uses 27 MiB.
@@ -601,3 +600,25 @@ pipeline (GNU)". Developed on the Mac (arm64, 100 to 10,000 rows).
   amd64 binary has it. Matters for the second-platform run.
 - GNU coreutils fails the messy-CSV check on exactly the same quirks as
   uutils.
+
+**Machines (2026-12-07):** every run (and every messy-CSV check) writes
+machine.json: hardware, OS and settings, read in the container (the kernel,
+CPUs, memory and /sys are the host's) plus what only the host knows, passed
+in by the justfile (`BENCH_HOST_OS`, `_MODEL`, `_MEMORY`, `BENCH_RUNTIME`).
+Its `id` fingerprints hardware and OS, not the kernel version or settings.
+One file per run rather than per machine: a BIOS, kernel or governor change
+between runs is then on record. The site publishes one run per machine
+(report/site-runs.txt), with a machine selector in the sticky scenario bar.
+The benchmark machine is moving from WSL2 to bare-metal Kubuntu: its WSL2
+runs stay published as their own machine, and new runs are not comparable
+with them.
+
+**No hostnames (2026-12-07):** results go to
+`results/<github user>/<machine>/<timestamp>/`. The user is `BENCH_GITHUB`,
+or whoever the GitHub CLI is logged in as (`gh config get -h github.com
+user`, no network), or "anonymous". The machine is `BENCH_MACHINE`, or its
+CPU and the start of its ID (`intel-core-i9-14900k-c6eaaf`). machine.json
+records no hostname, user name or serial number, and the site labels
+machines by hardware and OS. The earlier runs were moved to
+`results/jeroenjanssens/<machine>/`, and their env.json's `host` replaced by
+`github` and `machine_name`; nothing else in them changed.

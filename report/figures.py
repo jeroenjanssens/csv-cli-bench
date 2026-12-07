@@ -1,6 +1,6 @@
 """Static figures for the README and the blog post, in light and dark.
 
-Usage: uv run --group report python -m report.figures [results/<host>/<stamp>]
+Usage: uv run --group report python -m report.figures [results/<user>/<machine>/<stamp>]
 Writes report/figures/<name>-{light,dark}.png and refreshes the results table
 in README.md. The results site is built by report/site.py.
 """
@@ -21,7 +21,7 @@ from plotnine import (
 
 from mizani.bounds import squish
 
-from report.data import ROOT, latest_messy, latest_run, load, load_messy, task_titles
+from report.data import ROOT, latest_run, load, load_messy, messy_for, task_titles
 from report.style import ACCENT, BLUE_RAMP, INK, STATUS, TOOL_ORDER, bench_theme, label
 
 FIG = ROOT / "report" / "figures"
@@ -291,7 +291,7 @@ def main(argv: list[str]) -> int:
     run = Path(argv[0]).resolve() if argv else latest_run()
     cells, _, env = load(run)
     FIG.mkdir(parents=True, exist_ok=True)
-    messy_dir = latest_messy(env["host"])
+    messy_dir = messy_for(run)
     m = load_messy(messy_dir) if messy_dir else None
     for mode in MODES:
         plots = {

@@ -4,7 +4,7 @@ For a rerun of a few tools (a fixed build, a maintainer's better command)
 without redoing everything. The hyperfine files are copied over, and the
 run's env.json records what was replaced, from which run, and when.
 
-Usage: python -m bench.merge results/<host>/<main> results/<host>/<other> --tools frawk
+Usage: python -m bench.merge results/<user>/<machine>/<main> results/<user>/<machine>/<other> --tools frawk
 """
 
 from __future__ import annotations
