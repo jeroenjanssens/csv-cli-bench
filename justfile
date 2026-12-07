@@ -35,7 +35,12 @@ run := engine + " run --rm --init --network none --memory " + memory + " --memor
 default:
     @just --list
 
-# Build the image with every tool pinned
+# Get the published image (docker/image.ref, pinned by digest): exactly what the published results used
+pull:
+    {{engine}} pull "$(cat docker/image.ref)"
+    {{engine}} tag "$(cat docker/image.ref)" {{image}}
+
+# Build the image from docker/Dockerfile instead, with every tool pinned
 build:
     {{engine}} build -f docker/Dockerfile -t {{image}} .
 
@@ -88,12 +93,12 @@ shell:
     {{engine}} run --rm -it --init --network none --memory {{memory}} --memory-swap {{memory}} -v {{justfile_directory()}}:/bench -w /bench {{image}} bash
 
 # Small and fast: development sizes, one round
-quick: build data
+quick: pull data
     just bench --sizes {{dev_sizes}} --rounds 1 --cell-budget 5 --min-runs 3
     just messy
 
-# Everything: build, generate every size, validate and time every cell
-all: build
+# Everything: pull, generate every size, validate and time every cell
+all: pull
     just data {{all_sizes}}
     # Large sizes (10M+): 1 round, one thread only up to 10M, one timed run
     # when a run takes over a minute (the defaults of bench/run.py).

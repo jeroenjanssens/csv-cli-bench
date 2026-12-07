@@ -645,3 +645,20 @@ machines by hardware and OS. The earlier runs were moved to
   past it is skipped ("time budget"), at this and later sizes; a cell
   timed in fewer rounds than planned says so in its detail.
 
+**First bare-metal run (2026-12-08):** the benchmark machine on Kubuntu
+26.04.1 (kernel 7.0, rootless Podman 5.7 with native overlay storage, the
+data on btrfs on LUKS2 on a WD PC SN820 NVMe). Memory limit 48 GB per
+command (62 GB in the machine; WSL2 runs had 24 GB of 31 GB). During the
+measurements: governor and energy preference `performance`, turbo on, SMT
+on, automatic updates paused, the desktop stopped (`multi-user.target`).
+machine.json now reads the data's mount from /proc/self/mountinfo (findmnt
+can't resolve it in a container) and follows device-mapper (LUKS, LVM) to
+the disk.
+
+**Published image:** `just build` on the benchmark machine, pushed to
+`ghcr.io/jeroenjanssens/csv-cli-bench`; docker/image.ref pins it by
+digest, and `just pull` (now the first step of `just quick` and `just all`)
+gets exactly that image. A rebuild of the same Dockerfile is close but not
+identical (the openssl change of 2026-12-07 showed how), so the published
+results point at the image they used.
+

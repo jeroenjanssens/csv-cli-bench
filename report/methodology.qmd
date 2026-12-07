@@ -93,7 +93,8 @@ break) and validates every tool on them. That check is not timed.
 - **Interleaved rounds.** The order of all commands is shuffled, and the
   whole schedule repeats for several rounds. Slow drift, such as heat or a
   background task, then spreads over all tools instead of landing on one.
-- **Limits.** Every run gets 10 minutes and 24 GB of memory, without swap.
+- **Limits.** Every run gets 10 minutes and a fixed amount of memory (24 GB
+  in WSL2, 48 GB on bare-metal Linux with 62 GB), without swap.
   Over that, the result is a timeout or out-of-memory, not a number. A
   timeout kills the command with everything it started (a pipeline too).
   Timing a command has a limit as well, so a command that hangs only while

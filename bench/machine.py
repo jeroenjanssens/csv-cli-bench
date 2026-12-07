@@ -174,26 +174,57 @@ def os_release(path: str = "/etc/os-release") -> dict[str, str]:
     return out
 
 
-def storage(path: str) -> dict:
-    """The file system and device that hold `path` (the data)."""
-    out: dict = {"path": path}
-    fm = run("findmnt", "-J", "-T", path, "-o", "SOURCE,FSTYPE,OPTIONS")
-    if fm:
-        try:
-            fs = json.loads(fm)["filesystems"][0]
-            out.update(source=fs.get("source"), fstype=fs.get("fstype"), options=fs.get("options"))
-        except (ValueError, KeyError, IndexError):
-            pass
-    dev = re.sub(r"\[.*\]$", "", out.get("source") or "")
-    m = re.match(r"/dev/(nvme\d+n\d+|[a-z]+?)(p?\d+)?$", dev)
-    if m:
-        block = SYS / "block" / m.group(1)
-        out["device"] = {
-            "name": m.group(1), "model": read(block / "device/model"),
+def mount_of(path: str, mountinfo: str | None = None) -> dict | None:
+    """The mount holding path, from /proc/self/mountinfo (findmnt can't resolve it in a container)."""
+    real = os.path.realpath(path)
+    best = None
+    for line in (mountinfo if mountinfo is not None else read("/proc/self/mountinfo") or "").splitlines():
+        left, _, right = line.partition(" - ")
+        f, r = left.split(), right.split()
+        if len(f) < 6 or len(r) < 2:
+            continue
+        point = f[4].replace("\\040", " ")
+        if (real == point or real.startswith(point.rstrip("/") + "/")) and (best is None or len(point) > len(best["mount"])):
+            best = {"mount": point, "fstype": r[0], "source": r[1], "options": f[5] + ("," + r[2] if len(r) > 2 else "")}
+    return best
+
+
+def block_device(source: str, sys_root: Path = SYS) -> dict | None:
+    """The disk under a mount's source, through device-mapper (LUKS, LVM) and partitions."""
+    name = os.path.basename(source or "")
+    layers = []
+    for dm in glob.glob(str(sys_root / "block/dm-*")):
+        if read(Path(dm) / "dm/name") == name:
+            uuid = read(Path(dm) / "dm/uuid") or ""
+            kind = "LUKS2" if uuid.startswith("CRYPT-LUKS2") else "LUKS1" if uuid.startswith("CRYPT-LUKS1") \
+                else "dm-crypt" if uuid.startswith("CRYPT-") else "LVM" if uuid.startswith("LVM-") else "device-mapper"
+            layers.append(kind)
+            slaves = sorted(os.listdir(Path(dm) / "slaves")) if (Path(dm) / "slaves").is_dir() else []
+            name = slaves[0] if slaves else name
+            break
+    part = sys_root / "class/block" / name
+    disk = name
+    if (part / "partition").exists():
+        disk = Path(os.path.realpath(part)).parent.name
+    block = sys_root / "block" / disk
+    if not block.exists():
+        return {"layers": layers} if layers else None
+    return {"name": disk, "partition": name if name != disk else None, "layers": layers,
+            "model": (read(block / "device/model") or "").strip() or None,
             "size_bytes": (as_int(read(block / "size")) or 0) * 512 or None,
             "rotational": read(block / "queue/rotational") == "1",
-            "scheduler": read(block / "queue/scheduler"),
-        }
+            "scheduler": read(block / "queue/scheduler")}
+
+
+def storage(path: str) -> dict:
+    """The file system and the disk that hold `path` (the data), and what is between them (encryption)."""
+    out: dict = {"path": path}
+    m = mount_of(path)
+    if m:
+        out.update(m)
+        dev = block_device(m["source"])
+        if dev:
+            out["device"] = dev
     return out
 
 

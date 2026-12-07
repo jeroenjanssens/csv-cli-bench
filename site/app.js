@@ -228,7 +228,8 @@ function machineCard(mc, meta) {
       st.turbo ? `turbo ${st.turbo}` : null])],
     ["SMT", st.smt], ["Transparent huge pages", mem.transparent_hugepages],
     ["Kernel command line", st.kernel_cmdline ? h("code", {}, st.kernel_cmdline) : null],
-    ["Data on", list([sto.fstype, sto.device?.model, sto.device ? (sto.device.rotational ? "rotational" : "solid state") : null, sto.source])],
+    ["Data on", list([sto.fstype, ...(sto.device?.layers || []), sto.device?.model,
+      sto.device?.size_bytes ? fmtBytes(sto.device.size_bytes) : null, sto.device ? (sto.device.rotational ? "rotational" : "solid state") : null])],
     ["One thread = CPU", meta.pinned_cpu === undefined || meta.pinned_cpu === null ? null :
       `${meta.pinned_cpu}${(cpu.core_types || []).length > 1 ? `, a ${(cpu.core_types.find((k) => inCpus(k.cpus, meta.pinned_cpu)) || {}).type || "?"} core` : ""}`],
   ].filter(([, v]) => v !== null && v !== undefined && v !== "");
@@ -676,7 +677,7 @@ function viewAbout() {
         h("li", {}, "The order of all commands is shuffled, and the schedule repeats for several rounds."),
         h("li", {}, "Medians of all runs with 95% confidence intervals (order statistics; at least 6 runs). Rankings use geometric means of ratios."),
         h("li", {}, "Multi-threaded tools also run on one thread: pinned to one CPU, plus the tool's own thread setting."),
-        h("li", {}, "Limits: 10 minutes and 24 GB per run, no swap.")),
+        h("li", {}, `Limits: ${m.timeout ? `${m.timeout / 60} minutes` : "a timeout"} and ${m.memory_limit && m.memory_limit !== "max" ? fmtBytes(+m.memory_limit) : "no memory limit"} per run, no swap.`)),
         h("p", {}, h("a", {href: `${m.repo}/blob/main/report/methodology.qmd`}, "The full methodology"), " · ",
           h("a", {href: `${m.repo}/blob/main/PLAN.md`}, "design notes and findings")))),
     machineCard(D.machine, m),

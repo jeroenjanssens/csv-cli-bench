@@ -89,6 +89,8 @@ RUN uv tool install --exclude-newer "${PACKAGES_DATE}" csvkit==2.2.0 \
 
 # ---- Final image ------------------------------------------------------------
 FROM ${UBUNTU}
+# Links the published image (ghcr.io) to the repository.
+LABEL org.opencontainers.image.source=https://github.com/jeroenjanssens/csv-cli-bench
 ARG SNAPSHOT
 ARG PACKAGES_DATE
 # System packages from the Ubuntu snapshot of ${SNAPSHOT}: the AWKs and the

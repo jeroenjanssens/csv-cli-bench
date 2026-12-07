@@ -92,3 +92,36 @@ def test_parse_lscpu_flattens_children():
 def test_collect_runs_here():
     m = machine.collect(str(ROOT / "data"))
     assert m["id"] and m["label"] and m["cpu"]["threads"]
+
+
+MOUNTINFO = """\
+24 1 0:21 / / rw,relatime - overlay overlay rw,lowerdir=/a
+664 693 0:29 /@home/u/repo /bench rw,noatime - btrfs /dev/mapper/luks-30be rw,ssd,subvol=/@home
+"""
+
+
+def test_mount_of_takes_the_longest_mount_point():
+    m = machine.mount_of("/bench/data", MOUNTINFO)
+    assert (m["mount"], m["fstype"], m["source"]) == ("/bench", "btrfs", "/dev/mapper/luks-30be")
+    assert machine.mount_of("/etc", MOUNTINFO)["fstype"] == "overlay"
+
+
+def test_block_device_follows_luks_to_the_disk(tmp_path):
+    root = tmp_path / "sys"
+    dm = root / "block/dm-0"
+    (dm / "dm").mkdir(parents=True)
+    (dm / "dm/name").write_text("luks-30be")
+    (dm / "dm/uuid").write_text("CRYPT-LUKS2-abc")
+    (dm / "slaves/nvme0n1p6").mkdir(parents=True)
+    disk = root / "devices/nvme0n1"
+    (disk / "nvme0n1p6").mkdir(parents=True)
+    (disk / "nvme0n1p6/partition").write_text("6")
+    (root / "class/block").mkdir(parents=True)
+    (root / "class/block/nvme0n1p6").symlink_to(disk / "nvme0n1p6")
+    (root / "block/nvme0n1/device").mkdir(parents=True)
+    (root / "block/nvme0n1/queue").mkdir()
+    (root / "block/nvme0n1/device/model").write_text("WD PC SN820   \n")
+    (root / "block/nvme0n1/size").write_text("8000000000")
+    (root / "block/nvme0n1/queue/rotational").write_text("0")
+    d = machine.block_device("/dev/mapper/luks-30be", root)
+    assert (d["name"], d["partition"], d["layers"], d["model"], d["rotational"]) == ("nvme0n1", "nvme0n1p6", ["LUKS2"], "WD PC SN820", False)

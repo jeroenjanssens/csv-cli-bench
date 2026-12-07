@@ -80,18 +80,26 @@ Median wall-clock time with default threads, at 100K rows (Return 1 reads no dat
 
 ## Quick start
 
-Requirements: Docker (or Podman with the docker CLI) and
-[`just`](https://just.systems). Everything else is in the image.
+Requirements: Docker or Podman, and [`just`](https://just.systems).
+Everything else is in the image.
 
 ```sh
-just quick          # build, generate development data (≤100k rows), validate and time
+just quick          # pull the image, generate development data (≤100k rows), validate and time
 just all            # everything, up to 100M rows
 ```
+
+The image is published at `ghcr.io/jeroenjanssens/csv-cli-bench`, and
+`docker/image.ref` pins the exact one (by digest) that the published results
+used: `just pull` gets it. `just build` makes it from `docker/Dockerfile`
+instead. Everything in it is pinned by version, date or checksum, but a
+rebuild is not byte for byte the same image; every run records the ID of the
+image it used.
 
 Steps on their own:
 
 ```sh
-just build                                   # the image, every tool pinned (docker/tools.lock)
+just pull                                    # the published image (docker/image.ref)
+just build                                   # or build it, every tool pinned (docker/tools.lock)
 just data 100 1000                           # datasets, checked against datagen/expected.sha256
 just bench --sizes 1000 --tools duckdb polars --tasks t01_count --rounds 1
 just bench --sizes 1000 10000 --max-hours 2  # stop timing (cleanly, with a reason) after 2 hours
