@@ -1,0 +1,35 @@
+name = "sqlite-utils"
+display = "sqlite-utils"
+url = "https://sqlite-utils.datasette.io"
+version = "sqlite-utils --version"
+multithreaded = false
+
+# `sqlite-utils memory`: loads the CSV files into an in-memory SQLite
+# database (tables named after their files), detects column types and runs
+# the query. The load is in Python, so it is most of the time. An empty field
+# is NULL in a numeric column but '' in a text one. SQLite has no REGEXP of
+# its own: t07 defines it with --functions, as the docs suggest for custom
+# SQL functions.
+[tasks]
+t00_one = "sqlite-utils memory --csv 'SELECT 1 AS one'"
+t01_count = "sqlite-utils memory --csv {{data}} 'SELECT count(*) AS n FROM {{table}}'"
+t02_head = "sqlite-utils memory --csv {{data}} 'SELECT * FROM {{table}} LIMIT 10'"
+t03_select = "sqlite-utils memory --csv {{data}} 'SELECT id, email FROM {{table}}'"
+t04_reorder = "sqlite-utils memory --csv {{data}} 'SELECT flag, date, email, name, s_na, v_na, v_float, v_int, category, key, id FROM {{table}}'"
+t05_filter_num = "sqlite-utils memory --csv {{data}} 'SELECT * FROM {{table}} WHERE v_float > 50 AND v_int < 10'"
+t06_filter_str = '''sqlite-utils memory --csv {{data}} "SELECT * FROM {{table}} WHERE category = 'C07'"'''
+t07_filter_regex = '''sqlite-utils memory --csv --functions 'def regexp(pattern, value): import re; return re.search(pattern, value) is not None' {{data}} "SELECT * FROM {{table}} WHERE email REGEXP '^[a-z]+\.[a-z]+@example\.(org|net)$'"'''
+t08_derive = "sqlite-utils memory --csv {{data}} 'SELECT *, v_int * v_float AS product FROM {{table}}'"
+t09_sort_num = "sqlite-utils memory --csv {{data}} 'SELECT * FROM {{table}} ORDER BY v_float DESC'"
+t10_sort_multi = "sqlite-utils memory --csv {{data}} 'SELECT * FROM {{table}} ORDER BY category, v_int DESC'"
+t11_topn = "sqlite-utils memory --csv {{data}} 'SELECT * FROM {{table}} ORDER BY id DESC LIMIT 10'"
+t12_agg = "sqlite-utils memory --csv {{data}} 'SELECT sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM {{table}}'"
+t13_groupby_low = "sqlite-utils memory --csv {{data}} 'SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM {{table}} GROUP BY category'"
+t14_groupby_high = "sqlite-utils memory --csv {{data}} 'SELECT key, count(*) AS n, sum(v_int) AS sum_v_int FROM {{table}} GROUP BY key'"
+t15_distinct = "sqlite-utils memory --csv {{data}} 'SELECT DISTINCT name FROM {{table}}'"
+t16_join_small = "sqlite-utils memory --csv {{data}} {{lookup_small}} 'SELECT d.id, d.key, l.label FROM {{table}} AS d JOIN {{lookup_small_table}} AS l ON d.key = l.key'"
+t17_join_large = "sqlite-utils memory --csv {{data}} {{keys}} 'SELECT d.id, d.key, k.weight FROM {{table}} AS d JOIN {{keys_table}} AS k ON d.key = k.key'"
+t18_na_count = '''sqlite-utils memory --csv {{data}} "SELECT count(*) - count(v_na) AS na_v_na, sum(s_na = '') AS na_s_na FROM {{table}}"'''
+t19_na_filter = "sqlite-utils memory --csv {{data}} 'SELECT * FROM {{table}} WHERE v_na IS NOT NULL'"
+t20_na_fill = "sqlite-utils memory --csv {{data}} 'SELECT id, key, category, v_int, v_float, coalesce(v_na, 0) AS v_na, s_na, name, email, date, flag FROM {{table}}'"
+t21_na_mean = "sqlite-utils memory --csv {{data}} 'SELECT avg(v_na) AS mean_v_na FROM {{table}}'"

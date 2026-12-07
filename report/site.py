@@ -25,7 +25,7 @@ from pathlib import Path
 
 import polars as pl
 
-from report.data import ROOT, latest_messy, latest_run, load_messy
+from report.data import RENAMED, ROOT, latest_messy, latest_run, load_messy, renamed
 from report.style import TOOL_LABEL, TOOL_ORDER
 
 OUT = ROOT / "site" / "data.json"
@@ -33,10 +33,12 @@ OUT = ROOT / "site" / "data.json"
 KIND = {
     "duckdb": "SQL engine", "polars": "SQL engine", "clickhouse": "SQL engine", "datafusion": "SQL engine",
     "sqlite3": "SQL engine", "rush-sql": "SQL engine", "q": "SQL over CSV", "trdsql": "SQL over CSV",
-    "csvq": "SQL over CSV", "csvkit": "CSV toolkit", "xsv": "CSV toolkit", "qsv": "CSV toolkit",
+    "csvq": "SQL over CSV", "sq": "SQL over CSV", "sqlite-utils": "SQL over CSV", "qsv-sqlp": "SQL engine",
+    "csvkit": "CSV toolkit", "visidata": "CSV toolkit", "xsv": "CSV toolkit", "qsv": "CSV toolkit",
     "xan": "CSV toolkit", "zsv": "CSV toolkit", "csvtk": "CSV toolkit", "miller": "CSV toolkit",
-    "gawk": "AWK", "mawk": "AWK", "bwk-awk": "AWK", "goawk": "AWK", "frawk": "AWK",
-    "rush-run": "Language", "nushell": "Language", "coreutils": "Unix tools", "datamash": "Unix tools",
+    "gawk": "AWK", "mawk": "AWK", "bwk-awk": "AWK", "goawk": "AWK", "frawk": "AWK", "busybox-awk": "AWK",
+    "rush-run-dplyr": "Language", "rush-run-datatable": "Language", "nushell": "Language", "powershell": "Language",
+    "coreutils": "Unix tools", "gnu-coreutils": "Unix tools", "datamash": "Unix tools",
 }
 
 
@@ -78,12 +80,14 @@ def pinned_versions() -> dict[str, str]:
     df = (ROOT / "docker" / "Dockerfile").read_text()
     for name, version in re.findall(r"cargo install (\S+) --version (\S+)", df):
         out[{"datafusion-cli": "datafusion"}.get(name, name)] = version
-    for name, version in re.findall(r"uv tool install [^\n]*?(\w+)==([\w.]+)", df):
+    for name, version in re.findall(r"uv tool install [^\n]*?([\w-]+)==([\w.]+)", df):
         out[name] = version
     if m := re.search(r"Tag v([\d.]+) = commit", df):
         out["zsv"] = m.group(1)
     if m := re.search(r"rush@v([\d.]+)", df):
-        out["rush-run"] = out["rush-sql"] = m.group(1)
+        out["rush-run-dplyr"] = out["rush-run-datatable"] = out["rush-sql"] = m.group(1)
+    if "qsv" in out:
+        out["qsv-sqlp"] = out["qsv"]
     return out
 
 
@@ -108,8 +112,11 @@ def tool_notes(path: Path) -> str:
 
 def build(run: Path) -> dict:
     env = json.loads((run / "env.json").read_text())
+    env["tools"] = {RENAMED.get(k, k): v for k, v in env.get("tools", {}).items()}
     cells = [json.loads(line) for line in (run / "cells.jsonl").read_text().splitlines()]
-    runs = pl.read_parquet(run / "measurements.parquet")
+    for c in cells:
+        c["tool"] = RENAMED.get(c["tool"], c["tool"])
+    runs = renamed(pl.read_parquet(run / "measurements.parquet"))
     tasks = tomllib.loads((ROOT / "tasks" / "tasks.toml").read_text())
 
     per = {}

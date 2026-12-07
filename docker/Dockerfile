@@ -84,18 +84,24 @@ RUN apt-get update \
 COPY pyproject.toml uv.lock .python-version /build/
 RUN cd /build && uv python install "${UV_PYTHON}" && uv sync --locked --no-install-project
 RUN uv tool install --exclude-newer "${PACKAGES_DATE}" csvkit==2.2.0 \
- && uv tool install --exclude-newer "${PACKAGES_DATE}" visidata==3.5
+ && uv tool install --exclude-newer "${PACKAGES_DATE}" visidata==3.5 \
+ && uv tool install --exclude-newer "${PACKAGES_DATE}" sqlite-utils==4.2.2
 
 # ---- Final image ------------------------------------------------------------
 FROM ${UBUNTU}
 ARG SNAPSHOT
 ARG PACKAGES_DATE
 # System packages from the Ubuntu snapshot of ${SNAPSHOT}: the AWKs and the
-# Unix tools, plus what R and its package installs need.
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
- && apt-get update --snapshot "${SNAPSHOT}" \
+# Unix tools (GNU coreutils with a gnu prefix next to the default uutils, and
+# BusyBox), ICU for PowerShell, plus what R and its package installs need.
+# ca-certificates comes from the snapshot too: from the live archive it pulls
+# in a newer libssl than the snapshot's libssl-dev accepts. The image has no
+# CA certificates before that, so that one step skips TLS peer verification;
+# apt still checks the signed Release files and every package's hash.
+RUN apt-get update --snapshot "${SNAPSHOT}" -o Acquire::https::Verify-Peer=false \
+ && apt-get install -y --no-install-recommends --snapshot "${SNAPSHOT}" -o Acquire::https::Verify-Peer=false ca-certificates \
  && apt-get install -y --no-install-recommends --snapshot "${SNAPSHOT}" \
-      gawk mawk original-awk curl sqlite3 datamash libwayland-client0 \
+      gawk mawk original-awk busybox gnu-coreutils curl sqlite3 datamash libwayland-client0 libicu78 \
       build-essential pkg-config libcurl4-openssl-dev libssl-dev \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=fetch /opt/r/*.deb /tmp/r/
@@ -105,6 +111,7 @@ RUN apt-get update --snapshot "${SNAPSHOT}" \
  && ln -s /opt/R/4.6.2/bin/R /usr/local/bin/R \
  && ln -s /opt/R/4.6.2/bin/Rscript /usr/local/bin/Rscript
 COPY --from=fetch /opt/tools/bin /opt/tools/bin
+COPY --from=fetch /opt/tools/lib /opt/tools/lib
 COPY --from=fetch /opt/infra/bin/hyperfine /opt/infra/bin/hyperfine
 COPY --from=fetch /opt/r/ir /opt/r/rig /opt/infra/bin/
 COPY --from=rust /opt/rust/bin/xsv /opt/rust/bin/datafusion-cli /opt/tools/bin/
@@ -129,7 +136,7 @@ ENV IR_EXCLUDE_NEWER=${PACKAGES_DATE} \
 RUN j=$(awk '/MemTotal/ { print int($2 / 3145728) }' /proc/meminfo); n=$(nproc); \
     [ "$j" -gt "$n" ] && j=$n; [ "$j" -lt 1 ] && j=1; export MAKEFLAGS="-j$j" \
  && PATH=/opt/infra/bin:$PATH ir tool install --bin-dir /opt/tools/bin \
-      --with dplyr --with readr --with duckdb --with DBI \
+      --with dplyr --with readr --with data.table --with duckdb --with DBI \
       github::jeroenjanssens/rush@v0.3.0
 # Run rush once per kind of command, so its script environments are cached.
 # (ir selects R with rig, which finds the R in /opt/R.)
@@ -137,6 +144,7 @@ RUN export PATH=/opt/tools/bin:/opt/infra/bin:$PATH && rig list \
  && printf 'x,y\n1,a\n2,b\n' > /tmp/warm.csv && cd /tmp \
  && rush run '1' && rush run 'nrow(df)' warm.csv \
  && rush run 'dplyr::filter(df, x > 1)' warm.csv \
+ && rush run -l data.table 'fread("warm.csv")[x > 1]' \
  && rush sql "SELECT 1 AS one" && rush sql "SELECT * FROM warm" warm.csv \
  && rm /tmp/warm.csv \
  && chmod -R a+rwX /opt/ir

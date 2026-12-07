@@ -26,7 +26,7 @@ Median wall-clock time with default threads, at 100K rows (Return 1 reads no dat
 | zsv | 0.367 ms | 6.32 ms | **13.5 ms** | – | 28.1 ms | – |
 | mawk | 0.354 ms | **1.64 ms** | 21.2 ms | – | 21.9 ms | **18 ms** |
 | Polars CLI | 8.5 ms | 12.2 ms | 22.5 ms | **39.7 ms** | 19.7 ms | 20.4 ms |
-| Unix pipeline | 1.05 ms | 2.53 ms | – | 42.4 ms | – | 51.7 ms |
+| Unix pipeline (uutils) | 1.05 ms | 2.53 ms | – | 42.4 ms | – | 51.7 ms |
 | xsv | 1.71 ms | 9.42 ms | – | 116 ms | – | 22 ms |
 | frawk | 3.42 ms | 19.3 ms | 22.8 ms | – | 30.3 ms | 24.4 ms |
 | DataFusion CLI | 7.45 ms | 21 ms | 28.4 ms | 78.1 ms | 25.8 ms | 30.3 ms |
@@ -44,7 +44,7 @@ Median wall-clock time with default threads, at 100K rows (Return 1 reads no dat
 | csvq | 2.76 ms | 167 ms | 172 ms | 248 ms | 226 ms | 4.36 s |
 | Nushell | 6.05 ms | 80.7 ms | 244 ms | 947 ms | 241 ms | 238 ms |
 | q | 21.8 ms | 401 ms | 440 ms | 1.19 s | 436 ms | 446 ms |
-| rush run | 519 ms | 851 ms | 1.09 s | 1.08 s | 890 ms | 1.05 s |
+| rush run dplyr | 519 ms | 851 ms | 1.09 s | 1.08 s | 890 ms | 1.05 s |
 | rush sql | 802 ms | 916 ms | 1.11 s | 1.13 s | 907 ms | 1.06 s |
 | csvkit | 748 ms | 365 ms | 13.1 s | 12.3 s | 13 s | 12.9 s |
 <!-- results:end -->
@@ -147,5 +147,8 @@ the host, and only read the committed results.
 ## Adding a tool
 
 Add it to `docker/tools.lock` (version, sha256, URL), write
-`tools/<tool>.toml` (see [tools/README.md](tools/README.md)), and run
-`just quick`.
+`tools/<tool>.toml` (see [tools/README.md](tools/README.md)), add its ID,
+label and kind to `report/style.py` and `report/site.py`, and run
+`just quick`. A tool that is not a single binary (PowerShell) uses
+`@dir:<binary>` in the lock file: the whole archive is kept, and the binary
+linked.

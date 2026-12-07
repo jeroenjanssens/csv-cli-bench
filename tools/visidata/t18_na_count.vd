@@ -1,0 +1,15 @@
+sheet	col	row	longname	input	keystrokes	comment
+			open-file	{data}	o	
+	flag		addcol-expr	v_na == ""	=	
+	v_na == ""		type-int		#	
+	v_na == ""		rename-col	na_v_na	^	
+	na_v_na		addcol-expr	s_na == ""	=	
+	s_na == ""		type-int		#	
+	s_na == ""		rename-col	na_s_na	^	
+	na_v_na		aggregate-col	sum	+	
+	na_s_na		aggregate-col	sum	+	
+			freq-summary		zF	
+		0	select-row		s	
+			dup-selected		"	
+	Total		hide-col		-	
+	count		hide-col		-	

@@ -1,0 +1,41 @@
+name = "rush-run-datatable"
+display = "rush run data.table"
+url = "https://rush.jeroenjanssens.com"
+version = "rush --version"
+# R is single-threaded; data.table reads (fread), sorts and groups with
+# several threads.
+multithreaded = true
+
+[single]
+env = { R_DATATABLE_NUM_THREADS = "1" }
+
+# rush run with data.table (-l data.table) instead of dplyr. Reads with
+# data.table's fread, not with rush's own reader (readr), as data.table users
+# would; rush writes the result. DT[i, j, by] for the rest. fread reads an
+# empty field as NA in a numeric column but as "" in a character one:
+# t18 counts both, so it sets na.strings = "". fread (data.table 1.18.6.1)
+# keeps the doubled quotes in a quoted field: "ada ""jr"" lovelace" becomes
+# ada ""jr"" lovelace (see the messy-CSV check); readr gets it right.
+[tasks]
+t00_one = "rush run -l data.table '1'"
+t01_count = "rush run -l data.table 'fread(\"{{data}}\")[, .(n = .N)]'"
+t02_head = "rush run -l data.table 'fread(\"{{data}}\")[1:10]'"
+t03_select = "rush run -l data.table 'fread(\"{{data}}\")[, .(id, email)]'"
+t04_reorder = "rush run -l data.table 'fread(\"{{data}}\")[, .(flag, date, email, name, s_na, v_na, v_float, v_int, category, key, id)]'"
+t05_filter_num = "rush run -l data.table 'fread(\"{{data}}\")[v_float > 50 & v_int < 10]'"
+t06_filter_str = "rush run -l data.table 'fread(\"{{data}}\")[category == \"C07\"]'"
+t07_filter_regex = '''rush run -l data.table 'fread("{{data}}")[email %like% "^[a-z]+\\.[a-z]+@example\\.(org|net)$"]' '''
+t08_derive = "rush run -l data.table 'fread(\"{{data}}\")[, product := v_int * v_float][]'"
+t09_sort_num = "rush run -l data.table 'fread(\"{{data}}\")[order(-v_float)]'"
+t10_sort_multi = "rush run -l data.table 'fread(\"{{data}}\")[order(category, -v_int)]'"
+t11_topn = "rush run -l data.table 'fread(\"{{data}}\")[order(-id)][1:10]'"
+t12_agg = "rush run -l data.table 'fread(\"{{data}}\")[, .(sum_v_int = sum(v_int), mean_v_float = mean(v_float))]'"
+t13_groupby_low = "rush run -l data.table 'fread(\"{{data}}\")[, .(n = .N, sum_v_int = sum(v_int), mean_v_float = mean(v_float)), by = category]'"
+t14_groupby_high = "rush run -l data.table 'fread(\"{{data}}\")[, .(n = .N, sum_v_int = sum(v_int)), by = key]'"
+t15_distinct = "rush run -l data.table 'unique(fread(\"{{data}}\")[, .(name)])'"
+t16_join_small = "rush run -l data.table 'fread(\"{{data}}\")[fread(\"{{lookup_small}}\"), on = \"key\", nomatch = NULL, .(id, key, label)]'"
+t17_join_large = "rush run -l data.table 'fread(\"{{data}}\")[fread(\"{{keys}}\"), on = \"key\", nomatch = NULL, .(id, key, weight)]'"
+t18_na_count = "rush run -l data.table 'fread(\"{{data}}\", na.strings = \"\")[, .(na_v_na = sum(is.na(v_na)), na_s_na = sum(is.na(s_na)))]'"
+t19_na_filter = "rush run -l data.table 'fread(\"{{data}}\")[!is.na(v_na)]'"
+t20_na_fill = "rush run -l data.table 'fread(\"{{data}}\")[is.na(v_na), v_na := 0][]'"
+t21_na_mean = "rush run -l data.table 'fread(\"{{data}}\")[, .(mean_v_na = mean(v_na, na.rm = TRUE))]'"

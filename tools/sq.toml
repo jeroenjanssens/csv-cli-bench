@@ -1,0 +1,45 @@
+name = "sq"
+display = "sq"
+url = "https://sq.io"
+version = "sq version"
+# Go runtime: garbage collection and I/O run on other threads.
+multithreaded = true
+
+[single]
+env = { GOMAXPROCS = "1" }
+
+# SLQ, sq's jq-like query language, where it can say it; `sq sql` (native SQL
+# on the SQLite database that sq ingests the CSV into) where it can't. The CSV
+# comes on stdin (`sq ... < file.csv`, its table is `.data`), so no source has
+# to be added to sq's config first. --no-cache: sq caches ingested data
+# between runs by default, which the contract doesn't allow.
+# sq always needs a source, even for SELECT 1. A one-column CSV is too little
+# for sq to detect its type, so t00 pipes in a one-row JSON document.
+# No regex: SLQ has no regex operator and the SQLite underneath no REGEXP.
+# Joins need two sources, so they are added to a fresh config first. Both are
+# CSV sources with a table named `data`, and sq 0.56 then refers to a table
+# `data_2` that doesn't exist: the join fails (a bug in sq).
+known_wrong = ["t16_join_small", "t17_join_large"]
+
+[tasks]
+t00_one = '''sh -c 'echo "[{\"one\": 1}]" | sq --no-cache --csv .data' '''
+t01_count = "sh -c 'sq --no-cache --csv \".data | count\" < {{data}}'"
+t02_head = "sh -c 'sq --no-cache --csv \".data | .[0:10]\" < {{data}}'"
+t03_select = "sh -c 'sq --no-cache --csv \".data | .id, .email\" < {{data}}'"
+t04_reorder = "sh -c 'sq --no-cache --csv \".data | .flag, .date, .email, .name, .s_na, .v_na, .v_float, .v_int, .category, .key, .id\" < {{data}}'"
+t05_filter_num = "sh -c 'sq --no-cache --csv \".data | where(.v_float > 50 && .v_int < 10)\" < {{data}}'"
+t06_filter_str = '''sh -c 'sq --no-cache --csv ".data | where(.category == \"C07\")" < {{data}}' '''
+t08_derive = "sh -c 'sq --no-cache --csv \".data | .id, .key, .category, .v_int, .v_float, .v_na, .s_na, .name, .email, .date, .flag, (.v_int * .v_float):product\" < {{data}}'"
+t09_sort_num = "sh -c 'sq --no-cache --csv \".data | order_by(.v_float-)\" < {{data}}'"
+t10_sort_multi = "sh -c 'sq --no-cache --csv \".data | order_by(.category, .v_int-)\" < {{data}}'"
+t11_topn = "sh -c 'sq --no-cache --csv \".data | order_by(.id-) | .[0:10]\" < {{data}}'"
+t12_agg = "sh -c 'sq --no-cache --csv \".data | sum(.v_int):sum_v_int, avg(.v_float):mean_v_float\" < {{data}}'"
+t13_groupby_low = "sh -c 'sq --no-cache --csv \".data | group_by(.category) | .category, count:n, sum(.v_int):sum_v_int, avg(.v_float):mean_v_float\" < {{data}}'"
+t14_groupby_high = "sh -c 'sq --no-cache --csv \".data | group_by(.key) | .key, count:n, sum(.v_int):sum_v_int\" < {{data}}'"
+t15_distinct = "sh -c 'sq --no-cache --csv \".data | .name | unique\" < {{data}}'"
+t16_join_small = "sh -c 'export SQ_CONFIG=$(mktemp -d); trap \"rm -rf $SQ_CONFIG\" EXIT; sq add --handle @d {{data}} >/dev/null && sq add --handle @l {{lookup_small}} >/dev/null && sq --no-cache --csv \"@d.data | join(@l.data, .key) | .id, .key, .label\"'"
+t17_join_large = "sh -c 'export SQ_CONFIG=$(mktemp -d); trap \"rm -rf $SQ_CONFIG\" EXIT; sq add --handle @d {{data}} >/dev/null && sq add --handle @k {{keys}} >/dev/null && sq --no-cache --csv \"@d.data | join(@k.data, .key) | .id, .key, .weight\"'"
+t18_na_count = "sh -c 'sq --no-cache --csv sql \"SELECT count(*) - count(v_na) AS na_v_na, count(*) - count(s_na) AS na_s_na FROM data\" < {{data}}'"
+t19_na_filter = "sh -c 'sq --no-cache --csv \".data | where(.v_na != null)\" < {{data}}'"
+t20_na_fill = "sh -c 'sq --no-cache --csv sql \"SELECT id, key, category, v_int, v_float, coalesce(v_na, 0) AS v_na, s_na, name, email, date, flag FROM data\" < {{data}}'"
+t21_na_mean = "sh -c 'sq --no-cache --csv \".data | avg(.v_na):mean_v_na\" < {{data}}'"

@@ -26,5 +26,9 @@ would, but there are no pipes or redirects. A task that needs a pipeline
 says so with `sh -c '…'` (or `bash -c`), and the shell's startup is part of
 its time, as it is for anyone who types that pipeline.
 
+Files a tool needs besides its TOML go in `tools/<tool>/`: VisiData's
+command logs, for example, which its batch mode replays (`tools/visidata/`).
+Commands run from the repository root.
+
 Implementations should be **idiomatic**: what the tool's documentation would
 suggest. Improvements by tool authors are very welcome.

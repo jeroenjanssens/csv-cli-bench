@@ -48,7 +48,8 @@ Versions are the latest as of 2026-12-02 and get pinned in the image.
 | xsv | 0.13.0 (2018) | verbs | **Archived** (2025). Kept as a historical reference point next to its successors qsv and xan. |
 | AWK | gawk (5.3+, `--csv`), BWK "one true awk" 2nd ed. (`--csv`), mawk (fastest, not CSV-aware), GoAWK 1.32 (`--csv`) | AWK | Variants differ a lot in speed. CSV mode matters for correctness. |
 | Miller (`mlr`) | 6.23.1 | verbs/DSL | `--icsv --ocsv`. |
-| rush run | 0.3.0 (+ pinned R and packages) | R / dplyr | Reads with readr; R startup shows in the baseline. |
+| rush run dplyr | 0.3.0 (+ pinned R and packages) | R / dplyr | Reads with readr; R startup shows in the baseline. (Was "rush run".) |
+| rush run data.table | 0.3.0 (+ data.table) | R / data.table | `rush run -l data.table`, reads with `fread`. Added 2026-12-07. |
 | rush sql | 0.3.0 | SQL (DuckDB via R) | Interesting to compare with the DuckDB CLI directly: the R layer's overhead. |
 
 ### Suggested additions
@@ -65,9 +66,14 @@ Versions are the latest as of 2026-12-02 and get pinned in the image.
 | **Nushell** | 0.117.0 | `open file.csv \| where …`, a structured-data shell. |
 | **trdsql** | 1.2.3 | SQL over CSV (Go). |
 | **sq** | 0.56.0 | SQL / jq-style over CSV. |
+| **sqlite-utils** | 4.2.2 | `sqlite-utils memory file.csv "…"`: Simon Willison's tool, popular; next to the SQLite CLI it shows what a Python import step costs. |
 | **GNU datamash** | pinned | Classic for aggregation and group-by on sorted input. |
-| **coreutils** (`head`, `cut`, `sort`, `join`, `grep`/`rg`) | pinned | The Unix baseline from DSatCLI: valid only on "clean" CSV. A great story point. |
+| **coreutils** (`head`, `cut`, `sort`, `join`, `grep`/`rg`) | pinned | The Unix baseline from DSatCLI: valid only on "clean" CSV. A great story point. Ubuntu 26.04 ships uutils (the Rust rewrite). |
+| **GNU coreutils** | 9.7 | The same pipelines with GNU's tools (Ubuntu's `gnu-coreutils`: `gnusort` and so on): uutils against the original. |
+| **BusyBox awk** | 1.37.0 | The AWK of Alpine and many small containers. Not CSV-aware. |
 | VisiData batch mode (`vd -b`) | 3.5 | Not built for this, but has many users. |
+| **PowerShell** | 7.7.0 | `Import-Csv \| Where-Object …`: a structured-data shell like Nushell, with many more users. |
+| **qsv sqlp** | 30.0.0 | Every task through qsv's Polars SQL: next to the Polars CLI it shows what qsv adds to the engine it embeds. |
 | **q** | 3.1.6 (2021) | SQL over CSV (Python + SQLite). Dormant but widely installed. |
 | **csvq** | 1.18.1 (2023) | SQL over CSV (Go). Dormant. |
 | **frawk** | 0.4.7 (2023) | AWK in Rust, CSV-aware and parallel. Unmaintained; may need building from source with a pinned Rust toolchain. |
@@ -75,6 +81,11 @@ Versions are the latest as of 2026-12-02 and get pinned in the image.
 **Considered and left out** (listed in the post so nobody thinks we forgot):
 textql, dsq (both dead), tsv-utils (TSV only, unmaintained; maybe a TSV
 aside), OctoSQL, and pandas/R scripts (not CLI tools; `rush run` covers R).
+Also yq and dasel (read CSV, but are built for YAML/JSON), hck (a faster
+`cut`, also not CSV-aware), chDB and GlareDB (engines already covered by
+clickhouse-local and DataFusion), Spark SQL and Apache Drill (JVM startup
+would decide every result at these sizes), and the TUI viewers csvlens,
+tabiew and tidy-viewer (no batch mode).
 
 **Decision (2026-12-02):** every tool in both tables above is included,
 with no tiers. The time budget and skip rule in section 5 keep the slow
@@ -482,7 +493,7 @@ No open decisions remain.
   56.0.0, SQLite CLI 3.46.1, zsv 1.4.4, csvtk 0.39.0, Nushell 0.117.0,
   trdsql 1.2.3, q 3.1.6, csvq 1.18.1, frawk 0.4.8, GNU datamash 1.9.
 - Deferred: sq (keeps sources in a config file) and VisiData (batch mode
-  replays command logs).
+  replays command logs). Both added on 2026-12-07, see below.
 - Notes per tool, kept in the tool files:
   - frawk: built without LLVM, runs with its interpreter, has a
     precedence bug and ignores field assignments.
@@ -562,3 +573,31 @@ No open decisions remain.
   image uses glibc builds, and R from Posit's .deb.
 - Quarto dashboards can't run an OJS cell of the form `x = ({...})`. Use
   a block (`x = { return {...} }`) instead.
+
+**More tools (2026-12-07):** sq 0.56.0, VisiData 3.5, GNU coreutils 9.7,
+sqlite-utils 4.2.2, PowerShell 7.7.0, BusyBox awk 1.37.0, qsv sqlp (qsv
+30.0.0) and rush run data.table. "rush run" is now "rush run dplyr"
+(`rush-run-dplyr`); report/data.py maps the old ID in earlier runs. The
+uutils pipeline is now labelled "Unix pipeline (uutils)", next to "Unix
+pipeline (GNU)". Developed on the Mac (arm64, 100 to 10,000 rows).
+
+- sq: SLQ where it can, `sq sql` where it can't. The CSV comes on stdin, so
+  no source needs to be added to a config first; `--no-cache`, because sq
+  caches ingested data between runs by default. SLQ has no regex, and the
+  SQLite underneath no REGEXP: t07 is unsupported. Joining two CSV sources
+  fails in sq 0.56 (both tables are named `data`, and the generated SQL
+  refers to `data_2`): t16 and t17 are listed as known wrong.
+- VisiData: one command log per task in tools/visidata/ (TSV `.vd`, not
+  `.vdj`: the `{data}` substitution formats the whole file, and JSON's
+  braces break it). It saves displayed values, and floats display with two
+  decimals, hence `--disp-float-fmt '{}'`.
+- sqlite-utils: an empty field is NULL in numeric columns but `''` in text
+  columns; REGEXP comes from `--functions`.
+- PowerShell: every field is a string, so numbers are cast; `-cmatch`,
+  because `-match` ignores case. It needs the whole release directory (a
+  .NET app), so fetch.sh got an `@dir:<binary>` mode, and the image libicu.
+- qsv: the arm64 release binary of 30.0.0 has no `sqlp` (no Polars), so
+  every sqlp task (qsv sqlp, and several of qsv's own) fails on arm64. The
+  amd64 binary has it. Matters for the second-platform run.
+- GNU coreutils fails the messy-CSV check on exactly the same quirks as
+  uutils.

@@ -1,0 +1,36 @@
+name = "qsv-sqlp"
+display = "qsv sqlp"
+url = "https://github.com/dathere/qsv/blob/master/docs/help/sqlp.md"
+version = "qsv --version"
+# Polars underneath, which uses all cores.
+multithreaded = true
+
+[single]
+env = { POLARS_MAX_THREADS = "1" }
+
+# Every task with `qsv sqlp`, qsv's Polars SQL command, and the same queries
+# as the Polars CLI: what qsv adds to (or takes from) the engine it embeds.
+# Tables are named after their files. SKIP_INPUT: a query without a file (t00).
+[tasks]
+t00_one = '''qsv sqlp SKIP_INPUT "SELECT 1 AS one"'''
+t01_count = '''qsv sqlp {{data}} "SELECT count(*) AS n FROM {{table}}"'''
+t02_head = '''qsv sqlp {{data}} "SELECT * FROM {{table}} LIMIT 10"'''
+t03_select = '''qsv sqlp {{data}} "SELECT id, email FROM {{table}}"'''
+t04_reorder = '''qsv sqlp {{data}} "SELECT flag, date, email, name, s_na, v_na, v_float, v_int, category, key, id FROM {{table}}"'''
+t05_filter_num = '''qsv sqlp {{data}} "SELECT * FROM {{table}} WHERE v_float > 50 AND v_int < 10"'''
+t06_filter_str = '''qsv sqlp {{data}} "SELECT * FROM {{table}} WHERE category = 'C07'"'''
+t07_filter_regex = '''qsv sqlp {{data}} "SELECT * FROM {{table}} WHERE regexp_like(email, '^[a-z]+\.[a-z]+@example\.(org|net)$')"'''
+t08_derive = '''qsv sqlp {{data}} "SELECT *, v_int * v_float AS product FROM {{table}}"'''
+t09_sort_num = '''qsv sqlp {{data}} "SELECT * FROM {{table}} ORDER BY v_float DESC"'''
+t10_sort_multi = '''qsv sqlp {{data}} "SELECT * FROM {{table}} ORDER BY category, v_int DESC"'''
+t11_topn = '''qsv sqlp {{data}} "SELECT * FROM {{table}} ORDER BY id DESC LIMIT 10"'''
+t12_agg = '''qsv sqlp {{data}} "SELECT sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM {{table}}"'''
+t13_groupby_low = '''qsv sqlp {{data}} "SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM {{table}} GROUP BY category"'''
+t14_groupby_high = '''qsv sqlp {{data}} "SELECT key, count(*) AS n, sum(v_int) AS sum_v_int FROM {{table}} GROUP BY key"'''
+t15_distinct = '''qsv sqlp {{data}} "SELECT DISTINCT name FROM {{table}}"'''
+t16_join_small = '''qsv sqlp {{data}} {{lookup_small}} "SELECT d.id, d.key, l.label FROM {{table}} AS d JOIN {{lookup_small_table}} AS l ON d.key = l.key"'''
+t17_join_large = '''qsv sqlp {{data}} {{keys}} "SELECT d.id, d.key, k.weight FROM {{table}} AS d JOIN {{keys_table}} AS k ON d.key = k.key"'''
+t18_na_count = '''qsv sqlp {{data}} "SELECT count(*) - count(v_na) AS na_v_na, count(*) - count(s_na) AS na_s_na FROM {{table}}"'''
+t19_na_filter = '''qsv sqlp {{data}} "SELECT * FROM {{table}} WHERE v_na IS NOT NULL"'''
+t20_na_fill = '''qsv sqlp {{data}} "SELECT * REPLACE (coalesce(v_na, 0) AS v_na) FROM {{table}}"'''
+t21_na_mean = '''qsv sqlp {{data}} "SELECT avg(v_na) AS mean_v_na FROM {{table}}"'''

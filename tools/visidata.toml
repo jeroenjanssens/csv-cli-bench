@@ -1,0 +1,38 @@
+name = "visidata"
+display = "VisiData"
+url = "https://www.visidata.org"
+version = "vd --version"
+multithreaded = false
+
+# VisiData is interactive. Its batch mode (-b) replays a command log: the
+# keystrokes of an interactive session, by command name, one per line. The
+# logs for these tasks are in tools/visidata/; `data=...` fills in {data}.
+# -of csv -o -: save the final sheet as CSV to stdout. -N: no .visidatarc or
+# plugins. VisiData saves what it displays, and it displays floats with two
+# decimals: --disp-float-fmt '{}' shows them in full. Columns are text until
+# a command gives them a type (type-int, type-float), as in an interactive
+# session. Totals come from freq-summary (zF), group-bys from frequency
+# tables (F) with aggregators.
+[tasks]
+t00_one = "vd -N -b {{one}} -of csv -o -"
+t01_count = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t01_count.vd data={{data}} -of csv -o -"
+t02_head = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t02_head.vd data={{data}} -of csv -o -"
+t03_select = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t03_select.vd data={{data}} -of csv -o -"
+t04_reorder = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t04_reorder.vd data={{data}} -of csv -o -"
+t05_filter_num = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t05_filter_num.vd data={{data}} -of csv -o -"
+t06_filter_str = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t06_filter_str.vd data={{data}} -of csv -o -"
+t07_filter_regex = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t07_filter_regex.vd data={{data}} -of csv -o -"
+t08_derive = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t08_derive.vd data={{data}} -of csv -o -"
+t09_sort_num = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t09_sort_num.vd data={{data}} -of csv -o -"
+t10_sort_multi = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t10_sort_multi.vd data={{data}} -of csv -o -"
+t11_topn = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t11_topn.vd data={{data}} -of csv -o -"
+t12_agg = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t12_agg.vd data={{data}} -of csv -o -"
+t13_groupby_low = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t13_groupby_low.vd data={{data}} -of csv -o -"
+t14_groupby_high = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t14_groupby_high.vd data={{data}} -of csv -o -"
+t15_distinct = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t15_distinct.vd data={{data}} -of csv -o -"
+t16_join_small = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t16_join_small.vd data={{data}} lookup={{lookup_small}} -of csv -o -"
+t17_join_large = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t17_join_large.vd data={{data}} lookup={{keys}} -of csv -o -"
+t18_na_count = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t18_na_count.vd data={{data}} -of csv -o -"
+t19_na_filter = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t19_na_filter.vd data={{data}} -of csv -o -"
+t20_na_fill = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t20_na_fill.vd data={{data}} -of csv -o -"
+t21_na_mean = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t21_na_mean.vd data={{data}} -of csv -o -"

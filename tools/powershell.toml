@@ -1,0 +1,41 @@
+name = "powershell"
+display = "PowerShell"
+url = "https://github.com/PowerShell/PowerShell"
+version = "pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'"
+# The pipeline runs on one thread; the .NET runtime compiles and collects
+# garbage on others.
+multithreaded = true
+env = { POWERSHELL_TELEMETRY_OPTOUT = "1", POWERSHELL_UPDATECHECK = "Off" }
+
+[single]
+env = { DOTNET_PROCESSOR_COUNT = "1" }
+
+# Import-Csv reads every field as a string, so numbers are cast where they
+# are compared or computed with (Measure-Object converts by itself).
+# ConvertTo-Csv writes the result, quoting every field. -cmatch: -match
+# ignores case. There is no join cmdlet: t16 and t17 build a hashtable from
+# the small side and look up every row, the usual way. -NoProfile: no
+# profile scripts.
+[tasks]
+t00_one = "pwsh -NoProfile -Command '1'"
+t01_count = "pwsh -NoProfile -Command '(Import-Csv {{data}} | Measure-Object).Count'"
+t02_head = "pwsh -NoProfile -Command 'Import-Csv {{data}} | Select-Object -First 10 | ConvertTo-Csv'"
+t03_select = "pwsh -NoProfile -Command 'Import-Csv {{data}} | Select-Object id, email | ConvertTo-Csv'"
+t04_reorder = "pwsh -NoProfile -Command 'Import-Csv {{data}} | Select-Object flag, date, email, name, s_na, v_na, v_float, v_int, category, key, id | ConvertTo-Csv'"
+t05_filter_num = "pwsh -NoProfile -Command 'Import-Csv {{data}} | Where-Object { [double]$_.v_float -gt 50 -and [int]$_.v_int -lt 10 } | ConvertTo-Csv'"
+t06_filter_str = "pwsh -NoProfile -Command 'Import-Csv {{data}} | Where-Object category -ceq C07 | ConvertTo-Csv'"
+t07_filter_regex = '''pwsh -NoProfile -Command 'Import-Csv {{data}} | Where-Object email -cmatch "^[a-z]+\.[a-z]+@example\.(org|net)$" | ConvertTo-Csv' '''
+t08_derive = "pwsh -NoProfile -Command 'Import-Csv {{data}} | Select-Object *, @{ Name = \"product\"; Expression = { [int]$_.v_int * [double]$_.v_float } } | ConvertTo-Csv'"
+t09_sort_num = "pwsh -NoProfile -Command 'Import-Csv {{data}} | Sort-Object { [double]$_.v_float } -Descending | ConvertTo-Csv'"
+t10_sort_multi = "pwsh -NoProfile -Command 'Import-Csv {{data}} | Sort-Object category, @{ Expression = { [int]$_.v_int }; Descending = $true } | ConvertTo-Csv'"
+t11_topn = "pwsh -NoProfile -Command 'Import-Csv {{data}} | Sort-Object { [int]$_.id } -Descending -Top 10 | ConvertTo-Csv'"
+t12_agg = "pwsh -NoProfile -Command '$d = Import-Csv {{data}}; [pscustomobject]@{ sum_v_int = ($d | Measure-Object v_int -Sum).Sum; mean_v_float = ($d | Measure-Object v_float -Average).Average } | ConvertTo-Csv'"
+t13_groupby_low = "pwsh -NoProfile -Command 'Import-Csv {{data}} | Group-Object category | ForEach-Object { [pscustomobject]@{ category = $_.Name; n = $_.Count; sum_v_int = ($_.Group | Measure-Object v_int -Sum).Sum; mean_v_float = ($_.Group | Measure-Object v_float -Average).Average } } | ConvertTo-Csv'"
+t14_groupby_high = "pwsh -NoProfile -Command 'Import-Csv {{data}} | Group-Object key | ForEach-Object { [pscustomobject]@{ key = $_.Name; n = $_.Count; sum_v_int = ($_.Group | Measure-Object v_int -Sum).Sum } } | ConvertTo-Csv'"
+t15_distinct = "pwsh -NoProfile -Command 'Import-Csv {{data}} | Select-Object name -Unique | ConvertTo-Csv'"
+t16_join_small = "pwsh -NoProfile -Command '$l = @{}; Import-Csv {{lookup_small}} | ForEach-Object { $l[$_.key] = $_.label }; Import-Csv {{data}} | Where-Object { $l.ContainsKey($_.key) } | Select-Object id, key, @{ Name = \"label\"; Expression = { $l[$_.key] } } | ConvertTo-Csv'"
+t17_join_large = "pwsh -NoProfile -Command '$w = @{}; Import-Csv {{keys}} | ForEach-Object { $w[$_.key] = $_.weight }; Import-Csv {{data}} | Where-Object { $w.ContainsKey($_.key) } | Select-Object id, key, @{ Name = \"weight\"; Expression = { $w[$_.key] } } | ConvertTo-Csv'"
+t18_na_count = "pwsh -NoProfile -Command '$d = Import-Csv {{data}}; [pscustomobject]@{ na_v_na = @($d | Where-Object v_na -eq \"\").Count; na_s_na = @($d | Where-Object s_na -eq \"\").Count } | ConvertTo-Csv'"
+t19_na_filter = "pwsh -NoProfile -Command 'Import-Csv {{data}} | Where-Object v_na -ne \"\" | ConvertTo-Csv'"
+t20_na_fill = "pwsh -NoProfile -Command 'Import-Csv {{data}} | ForEach-Object { if ($_.v_na -eq \"\") { $_.v_na = 0 }; $_ } | ConvertTo-Csv'"
+t21_na_mean = "pwsh -NoProfile -Command '[pscustomobject]@{ mean_v_na = (Import-Csv {{data}} | Where-Object v_na -ne \"\" | Measure-Object v_na -Average).Average } | ConvertTo-Csv'"

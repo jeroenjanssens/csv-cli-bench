@@ -16,6 +16,16 @@ while IFS="$(printf '\t')" read -r name version _ sha binary url; do
     rm -rf "$work"
     continue
   fi
+  case "$binary" in @dir:*)  # keep the whole archive (an app with its runtime), link its binary
+    exe=${binary#@dir:} dest="$(dirname "$bindir")/lib/$name"
+    mkdir -p "$dest"
+    tar -xzf "$file" -C "$dest"
+    chmod 0755 "$dest/$exe"
+    ln -sf "../lib/$name/$exe" "$bindir/$exe"
+    echo "$name $version -> $dest ($bindir/$exe)"
+    rm -rf "$work"
+    continue
+  esac
   mkdir "$work/x"
   case "$file" in
     *.tar.gz|*.tgz) tar -xzf "$file" -C "$work/x" ;;

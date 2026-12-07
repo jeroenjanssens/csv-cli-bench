@@ -1,0 +1,11 @@
+name = "busybox-awk"
+display = "BusyBox awk"
+url = "https://busybox.net"
+version = "busybox"
+multithreaded = false
+base = "awk"
+# The awk of BusyBox 1.37.0 (Ubuntu's busybox package), the AWK of Alpine and
+# many small containers. It has no CSV mode: -F, splits on every comma, so
+# quoted fields break it. Correct on the clean benchmark data; see the
+# messy-CSV check.
+vars = { awk = "busybox awk -F," }
