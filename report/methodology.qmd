@@ -94,9 +94,13 @@ break) and validates every tool on them. That check is not timed.
   whole schedule repeats for several rounds. Slow drift, such as heat or a
   background task, then spreads over all tools instead of landing on one.
 - **Limits.** Every run gets 10 minutes and 24 GB of memory, without swap.
-  Over that, the result is a timeout or out-of-memory, not a number. A tool
-  that already failed, or would exceed the limit at a smaller size, is
-  skipped at the next size, and the results say so.
+  Over that, the result is a timeout or out-of-memory, not a number. A
+  timeout kills the command with everything it started (a pipeline too).
+  Timing a command has a limit as well, so a command that hangs only while
+  it is timed is a timeout too. A tool that already failed, or would exceed
+  the limit at a smaller size, is skipped at the next size, and the results
+  say so. A run can have a time budget (`--max-hours`); cells that would end
+  past it are skipped, with that reason.
 
 We report the **median**, and show every individual run on the results site
 so you can judge the spread. Rankings use the **geometric mean** of each

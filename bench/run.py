@@ -10,6 +10,15 @@ A *cell* is one (tool, task, size, thread mode). For each cell:
    long validation took. Cells are shuffled and the whole schedule repeats
    for several rounds, so drift spreads over all tools.
 
+Limits: every command runs in its own process group, and a timeout kills the
+whole group (a pipeline too). Validation has --timeout per run. Timing has a
+limit per hyperfine call: its planned runs times min(--timeout, max(60 s,
+10x the validation time)); a cell over it is marked timeout. After each
+size's validation, the script prints an estimate of the timing and of the
+next size. --max-hours sets a budget for the whole run: a cell that would
+end past it is skipped ("time budget"), and a cell timed in fewer rounds
+than planned says so.
+
 hyperfine does all timing. This script only schedules, validates and records.
 Results go to results/<github user>/<machine>/<timestamp>/ (see bench/machine.py).
 
@@ -25,13 +34,14 @@ import os
 import platform
 import random
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
 import time
 import tomllib
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from bench import machine
@@ -127,6 +137,26 @@ def build_cell(tool: dict, task_id: str, size: int, mode: str, data: Path) -> Ce
     return cell
 
 
+def run_group(argv: list[str], timeout: float | None, **kw) -> subprocess.CompletedProcess:
+    """subprocess.run in a process group of its own: a timeout (or Ctrl-C) kills the whole group.
+
+    subprocess.run's timeout kills only the process it started, so the
+    programs of `sh -c 'a | b'` would keep running, and use CPU while the
+    next cells are measured.
+    """
+    with subprocess.Popen(argv, start_new_session=True, **kw) as p:
+        try:
+            out, err = p.communicate(timeout=timeout)
+        except BaseException:  # the timeout, KeyboardInterrupt, ...
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            p.communicate()
+            raise
+        return subprocess.CompletedProcess(argv, p.returncode, out, err)
+
+
 def pinned(argv: list[str], mode: str, cpu: int) -> list[str]:
     return ["taskset", "-c", str(cpu), *argv] if mode == "single" else argv
 
@@ -137,7 +167,7 @@ def validate(cell: Cell, task: dict, data: Path, refs: dict, args, cpu: int) -> 
     with tempfile.TemporaryFile() as out:
         start = time.perf_counter()
         try:
-            proc = subprocess.run(argv, stdout=out, stderr=subprocess.PIPE, env=env, timeout=args.timeout)
+            proc = run_group(argv, args.timeout, stdout=out, stderr=subprocess.PIPE, env=env)
         except subprocess.TimeoutExpired:
             cell.status, cell.detail = "timeout", f"over {args.timeout} s"
             return
@@ -173,33 +203,107 @@ def validate(cell: Cell, task: dict, data: Path, refs: dict, args, cpu: int) -> 
 
 
 def hyperfine_args(cell: Cell, args) -> list[str]:
-    d = cell.validation_seconds or 0.0
+    warmup, lo, hi = schedule(cell.validation_seconds or 0.0, args)
     out = ["--style", "none", "--output", "pipe", "--metrics", "time_wall_clock,time_cpu,time_user,time_system,memory_peak_resident"]
     if args.counters:
         out[-1] += ",instructions,cpu_cycles"
-    if d < 1:
-        out += ["--warmup", "3", "--min-runs", str(max(10, args.min_runs)), "--max-runs", str(args.max_runs)]
-    elif d > args.slow:
+    out += ["--warmup", str(warmup)]
+    out += ["--runs", str(lo)] if lo == hi else ["--min-runs", str(lo), "--max-runs", str(hi)]
+    return out
+
+
+def schedule(d: float, args) -> tuple[int, int, int]:
+    """(warmup runs, min runs, max runs) for a command whose validation run took d seconds."""
+    if d < 1:  # hyperfine picks the number of runs in between (it aims for about 3 s)
+        return 3, max(10, args.min_runs), args.max_runs
+    if d > args.slow:
         # A run this long varies little relative to its length, and the
         # validation run already read the file into the page cache.
-        out += ["--runs", "1"]
-    else:
-        runs = min(args.max_runs, max(args.min_runs, math.ceil(args.cell_budget / d)))
-        warmup = "0" if d > args.no_warmup else "1"  # over 10 s: validation warmed the cache
-        out += ["--warmup", warmup, "--runs", str(runs)]
-    return out
+        return 0, 1, 1
+    runs = min(args.max_runs, max(args.min_runs, math.ceil(args.cell_budget / d)))
+    return (0 if d > args.no_warmup else 1), runs, runs  # over 10 s: validation warmed the cache
+
+
+def estimate(d: float, args) -> float:
+    """Expected seconds for one round of timing a cell (hyperfine's own overhead aside)."""
+    warmup, lo, hi = schedule(d, args)
+    runs = lo if lo == hi else min(hi, max(lo, math.ceil(3 / max(d, 1e-6))))
+    return (warmup + runs) * d
+
+
+def timing_limit(d: float, args) -> float:
+    """Seconds one hyperfine call may take: its planned runs, each up to min(timeout, max(60 s, 10x d))."""
+    warmup, _, hi = schedule(d, args)
+    return (warmup + hi) * min(args.timeout, max(60.0, 10 * d)) + 30
 
 
 def time_cell(cell: Cell, round_: int, outdir: Path, args, cpu: int) -> None:
     path = outdir / "hyperfine" / cell.mode / str(cell.size) / f"{cell.tool}__{cell.task}__r{round_}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     argv = pinned(["hyperfine", *hyperfine_args(cell, args), "--export-json", str(path), cell.command], cell.mode, cpu)
-    proc = subprocess.run(argv, env={**os.environ, **cell.env}, capture_output=True, text=True)
+    limit = timing_limit(cell.validation_seconds or 0.0, args)
+    try:
+        proc = run_group(argv, limit, env={**os.environ, **cell.env}, stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE, text=True)
+    except subprocess.TimeoutExpired:
+        path.unlink(missing_ok=True)
+        cell.status = "timeout"
+        cell.detail = (f"timing in round {round_} took over {limit:.0f} s "
+                       f"(validation took {cell.validation_seconds:.1f} s)")
+        return
     if proc.returncode != 0:
         cell.status = "error"
         cell.detail = f"hyperfine failed in round {round_}: {proc.stderr[-500:]}"
         return
     cell.runs.append(str(path.relative_to(outdir)))
+
+
+def fmt_duration(s: float) -> str:
+    if s < 90:
+        return f"{s:.0f} s"
+    if s < 5400:
+        return f"{s / 60:.0f} min"
+    return f"{s / 3600:.1f} h"
+
+
+def print_plan(batches: dict[int, list[Cell]], args) -> None:
+    total = sum(len(b) for b in batches.values())
+    todo = {size: sum(c.status == "pending" for c in b) for size, b in batches.items()}
+    print(f"plan: {total} cells, {sum(todo.values())} with a command, at {len(batches)} sizes "
+          f"({', '.join(f'{s:,}: {n}' for s, n in todo.items())}); timeout {args.timeout:g} s per run"
+          + (f"; time budget {args.max_hours:g} h" if args.max_hours else "; no time budget (--max-hours)"),
+          file=sys.stderr)
+
+
+def project(cells: list[Cell], n: int) -> float:
+    """A cell's validation time at n rows: startup plus a cost per row, fitted to its last two sizes (else linear)."""
+    known = [c for c in cells if c.validation_seconds]
+    if not known:
+        return 0.0
+    n2, d2 = known[-1].size, known[-1].validation_seconds
+    if len(known) < 2:
+        return d2 * n / n2
+    n1, d1 = known[-2].size, known[-2].validation_seconds
+    per_row = max(0.0, (d2 - d1) / (n2 - n1))
+    return max(0.0, d2 - per_row * n2) + per_row * n
+
+
+def print_estimate(size: int, valid: list[Cell], batches: dict[int, list[Cell]], rounds: int, args,
+                   history: dict | None = None) -> None:
+    """After validating a size: how long its timing should take, and a guess for the next size."""
+    timing = rounds * sum(estimate(c.validation_seconds or 0.0, args) for c in valid)
+    done = datetime.now(timezone.utc) + timedelta(seconds=timing)
+    line = f"estimate: timing {len(valid)} cells at {size:,} rows, {rounds} rounds: about {fmt_duration(timing)} (until {done:%H:%M} UTC)"
+    later = [s for s in batches if s > size]
+    if later:
+        nxt = later[0]
+        r = args.large_rounds if nxt >= args.large else args.rounds
+        ds = [project((history or {}).get((c.tool, c.task, c.mode), [c]), nxt) for c in valid]
+        guess = sum(d + r * estimate(d, args) for d in ds)
+        how = "from the last two sizes" if any(len((history or {}).get((c.tool, c.task, c.mode), [])) > 1 for c in valid) \
+            else "if time grows linearly"
+        line += f"; then {nxt:,} rows: about {fmt_duration(guess)} ({how}; sorts and joins can grow faster)"
+    print(line, file=sys.stderr)
 
 
 def environment(tools: dict[str, dict], args) -> dict:
@@ -249,6 +353,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--large-rounds", type=int, default=1, help="rounds for large sizes")
     ap.add_argument("--single-up-to", type=int, default=10_000_000, help="largest size timed with one thread")
     ap.add_argument("--cpu", type=int, default=0, help="CPU to pin single-threaded runs to")
+    ap.add_argument("--max-hours", type=float, default=None,
+                    help="time budget for the whole run: cells that would end past it are skipped (default: none)")
     ap.add_argument("--counters", action="store_true", help="also record instructions and cycles")
     ap.add_argument("--seed", type=int, default=None, help="shuffle seed (default: random, recorded)")
     ap.add_argument("--data", type=Path, default=ROOT / "data")
@@ -275,12 +381,19 @@ def main(argv: list[str] | None = None) -> int:
     cells: list[Cell] = []
     # Last finished cell per (tool, task, mode), for the skip rule.
     previous: dict[tuple[str, str, str], Cell] = {}
+    history: dict[tuple[str, str, str], list[Cell]] = {}  # every size, for the estimates
+    deadline = time.monotonic() + args.max_hours * 3600 if args.max_hours else None
 
+    def over_budget(seconds: float) -> bool:
+        return deadline is not None and time.monotonic() + seconds > deadline
+
+    # Every cell, per size, before anything runs: the plan.
+    batches: dict[int, list[Cell]] = {}
     for size in sorted(args.sizes):
         data = args.data / f"rows_{size}.csv"
         if not data.exists():
             sys.exit(f"{data} is missing: run `just data {size}` first")
-        batch: list[Cell] = []
+        batch = batches[size] = []
         for mode in args.modes:
             if mode == "single" and size > args.single_up_to:
                 continue
@@ -291,6 +404,10 @@ def main(argv: list[str] | None = None) -> int:
                     if not task.get("uses_data", True) and size != min(args.sizes):
                         continue  # t00 doesn't read data: run it once, at the smallest size
                     batch.append(build_cell(tool, task_id, size, mode, data))
+    print_plan(batches, args)
+
+    for size, batch in batches.items():
+        data = args.data / f"rows_{size}.csv"
         rng.shuffle(batch)
 
         # Validate.
@@ -299,26 +416,40 @@ def main(argv: list[str] | None = None) -> int:
             prev = previous.get((cell.tool, cell.task, cell.mode))
             # Skip rule. Tasks without data (t00) are never skipped.
             if cell.status == "pending" and prev is not None and task.get("uses_data", True):
-                if prev.status not in ("ok",):
+                if prev.status == "skipped" and prev.detail.startswith("time budget"):
+                    cell.status, cell.detail = "skipped", prev.detail
+                elif prev.status not in ("ok",):
                     cell.status, cell.detail = "skipped", f"{prev.status} at {prev.size} rows"
                 elif prev.validation_seconds and prev.validation_seconds * size / prev.size > args.timeout:
                     cell.status = "skipped"
                     cell.detail = f"projected over {args.timeout:.0f} s from {prev.validation_seconds:.1f} s at {prev.size} rows"
+            if cell.status == "pending":
+                guess = prev.validation_seconds * size / prev.size if prev and prev.validation_seconds else 0.0
+                if over_budget(guess):
+                    cell.status, cell.detail = "skipped", f"time budget: --max-hours {args.max_hours:g} used up"
             if cell.status == "pending":
                 validate(cell, task, data, refs, args, args.cpu)
             mark = "✓" if cell.status == "ok" else "✗"
             took = f"{cell.validation_seconds:.3f}s" if cell.validation_seconds is not None else ""
             print(f"validate {mark} {cell.id:<45} {cell.status:<11} {took:>9} {cell.detail[:100]}", file=sys.stderr)
             previous[(cell.tool, cell.task, cell.mode)] = cell
+            history.setdefault((cell.tool, cell.task, cell.mode), []).append(cell)
         cells.extend(batch)
 
         # Time.
         valid = [c for c in batch if c.status == "ok"]
         rounds = args.large_rounds if size >= args.large else args.rounds
+        print_estimate(size, valid, batches, rounds, args, history)
         for round_ in range(1, rounds + 1):
             rng.shuffle(valid)
             for i, cell in enumerate(valid, 1):
                 if cell.status != "ok":
+                    continue
+                if over_budget(estimate(cell.validation_seconds or 0.0, args)):
+                    if cell.runs:
+                        cell.detail = f"timed in {len(cell.runs)} of {rounds} rounds: time budget (--max-hours {args.max_hours:g}) used up"
+                    else:
+                        cell.status, cell.detail = "skipped", f"time budget: --max-hours {args.max_hours:g} used up before timing"
                     continue
                 print(f"time r{round_} {i:>3}/{len(valid)} {cell.id}", file=sys.stderr)
                 time_cell(cell, round_, outdir, args, args.cpu)

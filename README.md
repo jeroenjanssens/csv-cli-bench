@@ -94,6 +94,7 @@ Steps on their own:
 just build                                   # the image, every tool pinned (docker/tools.lock)
 just data 100 1000                           # datasets, checked against datagen/expected.sha256
 just bench --sizes 1000 --tools duckdb polars --tasks t01_count --rounds 1
+just bench --sizes 1000 10000 --max-hours 2  # stop timing (cleanly, with a reason) after 2 hours
 just bench --help                            # all options
 just machine                                 # this machine's hardware, OS and settings (machine.json)
 ```

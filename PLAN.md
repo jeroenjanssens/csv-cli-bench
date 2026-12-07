@@ -237,7 +237,11 @@ The methodology section will say why we chose hyperfine.
   to `/dev/null`. A separate validation pass captures and checks every
   output.
 - **Timeout:** hyperfine 2.0 has no timeout. The validation run enforces
-  the 10 minutes, and its duration sets the number of timed runs.
+  the 10 minutes, and its duration sets the number of timed runs. Since
+  2026-12-07 every hyperfine call also has a limit: its planned runs times
+  min(10 min, max(60 s, 10x the validation time)), so a command that
+  passed validation but hangs while timed is marked timeout instead of
+  stopping the benchmark.
 - **Environment metadata** is recorded with every run: CPU model,
   microcode, governor, kernel, image digest, tool versions (`--version`
   output), and the dataset checksum.
@@ -622,3 +626,22 @@ records no hostname, user name or serial number, and the site labels
 machines by hardware and OS. The earlier runs were moved to
 `results/jeroenjanssens/<machine>/`, and their env.json's `host` replaced by
 `github` and `machine_name`; nothing else in them changed.
+
+**Time limits (2026-12-07):**
+
+- Every command runs in its own process group, and a timeout (or Ctrl-C)
+  kills the whole group. Before, the timeout killed only the shell of a
+  pipeline (`sh -c 'a | b'`), and `a` and `b` went on using CPU while the
+  next cells were measured.
+- Timing has a limit per hyperfine call (see Timeout above). Tested with a
+  command that answers once and then hangs: marked timeout after its
+  limit, nothing left running.
+- The run prints its plan (cells per size) and, after each size's
+  validation, an estimate of the timing and of the next size: startup plus
+  a cost per row, fitted per cell to the last two sizes (linear after the
+  first). Measured on the Mac: 24 s estimated against 19 s, and 17 s
+  against 17 s.
+- `--max-hours`: a time budget for the whole run. A cell that would end
+  past it is skipped ("time budget"), at this and later sizes; a cell
+  timed in fewer rounds than planned says so in its detail.
+
