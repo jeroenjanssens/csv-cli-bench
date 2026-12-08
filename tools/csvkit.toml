@@ -32,3 +32,13 @@ t18_na_count = "csvsql --query 'SELECT count(*) - count(v_na) AS na_v_na, count(
 t19_na_filter = "csvgrep -c v_na -r . {{data}}"
 t20_na_fill = "csvsql --query 'SELECT id, key, category, v_int, v_float, coalesce(v_na, 0) AS v_na, s_na, name, email, date, flag FROM {{table}}' {{data}}"
 t21_na_mean = "csvsql --query 'SELECT avg(v_na) AS mean_v_na FROM {{table}}' {{data}}"
+t22_anti_join = '''csvsql --query "SELECT d.id, d.key FROM {{table}} AS d WHERE NOT EXISTS (SELECT 1 FROM {{keys_table}} AS k WHERE k.key = d.key)" {{data}} {{keys}}'''
+t23_case = '''csvsql --query "SELECT *, CASE WHEN v_float > 50 THEN 'big' ELSE 'small' END AS size FROM {{table}}" {{data}}'''
+t24_domain = '''csvsql --query "SELECT id, substr(email, instr(email, '@') + 1) AS domain FROM {{table}}" {{data}}'''
+t25_gz_count = "csvstat --count {{data_gz}}"
+t26_median = "csvstat -c v_float --median {{data}}"
+t27_dedup = '''csvsql --query "SELECT DISTINCT * FROM {{dups_table}}" {{dups}}'''
+t28_rename = '''csvsql --query "SELECT id, key, category, v_int AS value_int, v_float AS value_float, v_na, s_na, name, email, date, flag FROM {{table}}" {{data}}'''
+t29_freq = '''csvsql --query "SELECT name, count(*) AS n FROM {{table}} GROUP BY name ORDER BY n DESC" {{data}}'''
+t30_year = '''csvsql --query "SELECT CAST(strftime('%Y', date) AS INTEGER) AS year, count(*) AS n FROM {{table}} GROUP BY year" {{data}}'''
+t31_rank = '''csvsql --query "SELECT id, category, v_float, rank() OVER (PARTITION BY category ORDER BY v_float DESC) AS rank FROM {{table}}" {{data}}'''

@@ -192,7 +192,8 @@ def validate(cell: Cell, task: dict, data: Path, refs: dict, args, cpu: int) -> 
             refs[key] = reference(cell.task, task, data)
         problem = compare(parse_csv(text), refs[key], ordered=task.get("ordered", False),
                           order_by=task.get("order_by"), rel_tol=task.get("rel_tol", 1e-9),
-                          header_optional=task.get("header_optional", False))
+                          header_optional=task.get("header_optional", False),
+                          check_header=task.get("check_header", False))
     if problem:
         cell.status, cell.detail = "wrong", problem
     else:

@@ -10,6 +10,7 @@ Usage: python -m datagen.generate --sizes 100 1000 --out data
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import sys
 from datetime import date
@@ -143,9 +144,38 @@ def generate_lookups(n: int, out: Path) -> list[Path]:
     return [one, small, keys]
 
 
-def sha256(path: Path) -> str:
+def generate_variants(n: int, out: Path) -> list[Path]:
+    """Copies of rows_<n>.csv for the tasks that need another input, without randomness.
+
+    rows_<n>.csv.gz: the same file, gzip-compressed (level 6, no name or time in the header).
+    dups_<n>.csv:    the same rows, then every 10th data row once more (10% exact duplicates).
+    """
+    src = data_path(out, n)
+    gz, dups = out / f"rows_{n}.csv.gz", out / f"dups_{n}.csv"
+    if not gz.exists():
+        tmp = gz.with_suffix(".gz.tmp")
+        with open(src, "rb") as f, open(tmp, "wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw,
+                                                                           compresslevel=6, mtime=0) as z:
+            for block in iter(lambda: f.read(1 << 22), b""):
+                z.write(block)
+        tmp.replace(gz)
+    if not dups.exists():
+        tmp = dups.with_suffix(".csv.tmp")
+        with open(src, "rb") as f, open(tmp, "wb") as o:
+            for line in f:
+                o.write(line)
+            f.seek(0)
+            next(f)  # the header
+            for i, line in enumerate(f):
+                if i % 10 == 0:
+                    o.write(line)
+        tmp.replace(dups)
+    return [gz, dups]
+
+
+def sha256(path: Path, gunzip: bool = False) -> str:
     h = hashlib.sha256()
-    with open(path, "rb") as f:
+    with (gzip.open(path, "rb") if gunzip else open(path, "rb")) as f:
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
@@ -179,8 +209,9 @@ def main(argv: list[str] | None = None) -> int:
     names = []
     for n in sorted(args.sizes):
         names.append(data_path(args.out, n).name)
-        for extra in generate_lookups(n, args.out):
-            manifest[extra.name] = sha256(extra)
+        for extra in generate_lookups(n, args.out) + generate_variants(n, args.out):
+            # A .gz file is checked by what it decompresses to: compressed bytes can differ between zlib builds.
+            manifest[extra.name] = sha256(extra, gunzip=extra.suffix == ".gz")
             names.append(extra.name)
     manifest_path.write_text("".join(f"{d}  {name}\n" for name, d in sorted(manifest.items())))
     return check(manifest, names)

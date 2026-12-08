@@ -32,3 +32,12 @@ t18_na_count = "nu -c 'let d = open {{data}}; [{na_v_na: ($d | where v_na == \"\
 t19_na_filter = "nu -c 'open {{data}} | where v_na != \"\" | to csv'"
 t20_na_fill = "nu -c 'open {{data}} | update v_na {|r| if $r.v_na == \"\" { 0 } else { $r.v_na } } | to csv'"
 t21_na_mean = "nu -c 'open {{data}} | where v_na != \"\" | get v_na | math avg'"
+t22_anti_join = '''nu -c 'let k = (open {{keys}} | get key); open {{data}} | where key not-in $k | select id key | to csv' '''
+t23_case = '''nu -c 'open {{data}} | insert size {|r| if $r.v_float > 50 { "big" } else { "small" } } | to csv' '''
+t24_domain = '''nu -c 'open {{data}} | select id email | update email {|r| $r.email | split row "@" | last } | rename id domain | to csv' '''
+t25_gz_count = '''nu -c 'zcat {{data_gz}} | from csv | length' '''
+t26_median = '''nu -c 'open {{data}} | get v_float | math median' '''
+t27_dedup = '''nu -c 'open {{dups}} | uniq | to csv' '''
+t28_rename = '''nu -c 'open {{data}} | rename --column {v_int: value_int, v_float: value_float} | to csv' '''
+t29_freq = '''nu -c 'open {{data}} | get name | uniq --count | sort-by count --reverse | to csv' '''
+t30_year = '''nu -c 'open {{data}} | get date | each {|d| $d | str substring 0..3 } | uniq --count | to csv' '''

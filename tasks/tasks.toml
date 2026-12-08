@@ -212,3 +212,95 @@ ordered = true
 header_optional = true
 rel_tol = 1e-5
 reference_sql = "SELECT avg(v_na) AS mean_v_na FROM data"
+
+# ---- Added on 2026-12-08 ------------------------------------------------------------
+# {{keys}}: every even key, so the anti-join keeps the rows with odd keys.
+# {{data_gz}}: the same file, gzip-compressed. {{dups}}: the same rows, then every
+# 10th row once more. `check_header`: the column names must match too.
+
+[t22_anti_join]
+short = "Anti-join"
+title = "Rows without a match in another file"
+group = "compute"
+description = "id and key of the rows whose key is not in the keys file (every even key), so the rows with odd keys."
+ordered = false
+reference_sql = "SELECT d.id, d.key FROM data d WHERE NOT EXISTS (SELECT 1 FROM keys k WHERE k.key = d.key)"
+
+[t23_case]
+short = "Conditional column"
+title = "Add a column that depends on a condition"
+group = "write"
+description = "All columns, plus size: 'big' where v_float > 50, else 'small'. Any row order."
+ordered = false
+note_file_order = true
+reference_sql = "SELECT *, CASE WHEN v_float > 50 THEN 'big' ELSE 'small' END AS size FROM data"
+
+[t24_domain]
+short = "Text extraction"
+title = "Extract part of a text column"
+group = "write"
+description = "id and domain: the part of email after the @. Any row order."
+ordered = false
+note_file_order = true
+reference_sql = "SELECT id, split_part(email, '@', 2) AS domain FROM data"
+
+[t25_gz_count]
+short = "Count, gzip"
+title = "Count the rows of a gzip-compressed file"
+group = "scan"
+description = "Number of data rows of the same file, compressed with gzip (rows_<n>.csv.gz). Native reading or a pipe through zcat."
+ordered = true
+header_optional = true
+reference_sql = "SELECT count(*) AS n FROM data_gz"
+
+[t26_median]
+short = "Median"
+title = "Median of a column"
+group = "compute"
+description = "One value: the exact median of v_float (with an even number of rows, the mean of the two middle values). No approximations."
+ordered = true
+header_optional = true
+rel_tol = 1e-5
+reference_sql = "SELECT median(v_float) AS median_v_float FROM data"
+
+[t27_dedup]
+short = "Remove duplicates"
+title = "Remove duplicate rows"
+group = "compute"
+description = "The distinct rows of a file in which 10% of the rows occur twice (dups_<n>.csv): all columns, any row order."
+ordered = false
+reference_sql = "SELECT DISTINCT * FROM dups"
+
+[t28_rename]
+short = "Rename columns"
+title = "Rename columns"
+group = "write"
+description = "All columns, with v_int renamed to value_int and v_float to value_float. The column names are checked. Any row order."
+ordered = false
+note_file_order = true
+check_header = true
+reference_sql = "SELECT * RENAME (v_int AS value_int, v_float AS value_float) FROM data"
+
+[t29_freq]
+short = "Frequency table"
+title = "Count the rows per value, most frequent first"
+group = "compute"
+description = "name and n, the number of rows with that name, most frequent first; equal counts in any order."
+order_by = ["n"]
+reference_sql = "SELECT name, count(*) AS n FROM data GROUP BY name ORDER BY n DESC"
+
+[t30_year]
+short = "Count per year"
+title = "Group by the year of a date"
+group = "compute"
+description = "year (of date) and n, the number of rows in that year. Any row order."
+ordered = false
+reference_sql = "SELECT year(date) AS year, count(*) AS n FROM data GROUP BY year"
+
+[t31_rank]
+short = "Rank within group"
+title = "Rank rows within their group"
+group = "compute"
+description = "id, category, v_float and rank: the rank of v_float within its category, highest first, with equal values sharing a rank (RANK, not ROW_NUMBER). Any row order."
+ordered = false
+reference_sql = "SELECT id, category, v_float, rank() OVER (PARTITION BY category ORDER BY v_float DESC) AS rank FROM data"

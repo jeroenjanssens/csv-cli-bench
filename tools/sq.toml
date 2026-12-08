@@ -6,6 +6,8 @@ version = "sq version"
 multithreaded = true
 interface = "SLQ"
 sql = { command = "sq --no-cache --csv sql", engine = "SQLite" }
+# The joins: see the notes below.
+known_wrong = ["t16_join_small", "t17_join_large"]
 
 [single]
 env = { GOMAXPROCS = "1" }
@@ -23,7 +25,6 @@ env = { GOMAXPROCS = "1" }
 # `data_2` that doesn't exist: the join fails (a bug in sq). Explicit table
 # aliases, which sq's docs say prevent the rename (`@d.data:a | join(@l.data:b,
 # .a.key == .b.key)`), fail the same way in 0.56.0: "no such column: b.label".
-known_wrong = ["t16_join_small", "t17_join_large"]
 
 [tasks]
 t00_one = '''sh -c 'echo "[{\"one\": 1}]" | sq --no-cache --csv .data' '''
@@ -47,3 +48,12 @@ t18_na_count = "sh -c 'sq --no-cache --csv sql \"SELECT count(*) - count(v_na) A
 t19_na_filter = "sh -c 'sq --no-cache --csv \".data | where(.v_na != null)\" < {{data}}'"
 t20_na_fill = "sh -c 'sq --no-cache --csv sql \"SELECT id, key, category, v_int, v_float, coalesce(v_na, 0) AS v_na, s_na, name, email, date, flag FROM data\" < {{data}}'"
 t21_na_mean = "sh -c 'sq --no-cache --csv \".data | avg(.v_na):mean_v_na\" < {{data}}'"
+t23_case = '''sh -c "sq --no-cache --csv sql \"SELECT *, CASE WHEN v_float > 50 THEN 'big' ELSE 'small' END AS size FROM data\" < {{data}}"'''
+t24_domain = '''sh -c "sq --no-cache --csv sql \"SELECT id, substr(email, instr(email, '@') + 1) AS domain FROM data\" < {{data}}"'''
+t25_gz_count = '''sh -c 'zcat {{data_gz}} | sq --no-cache --csv ".data | count"' '''
+t26_median = '''sh -c "sq --no-cache --csv sql \"SELECT avg(v_float) AS median_v_float FROM (SELECT v_float FROM data ORDER BY v_float LIMIT 2 - (SELECT count(*) FROM data) % 2 OFFSET (SELECT (count(*) - 1) / 2 FROM data))\" < {{data}}"'''
+t27_dedup = '''sh -c 'sq --no-cache --csv ".data | unique" < {{dups}}''''
+t28_rename = '''sh -c 'sq --no-cache --csv ".data | .id, .key, .category, .v_int:value_int, .v_float:value_float, .v_na, .s_na, .name, .email, .date, .flag" < {{data}}''''
+t29_freq = '''sh -c "sq --no-cache --csv sql \"SELECT name, count(*) AS n FROM data GROUP BY name ORDER BY n DESC\" < {{data}}"'''
+t30_year = '''sh -c "sq --no-cache --csv sql \"SELECT CAST(substr(date, 1, 4) AS INTEGER) AS year, count(*) AS n FROM data GROUP BY year\" < {{data}}"'''
+t31_rank = '''sh -c "sq --no-cache --csv sql \"SELECT id, category, v_float, rank() OVER (PARTITION BY category ORDER BY v_float DESC) AS rank FROM data\" < {{data}}"'''

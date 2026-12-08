@@ -33,3 +33,13 @@ t18_na_count = "rush run 'dplyr::summarise(df, na_v_na = sum(is.na(v_na)), na_s_
 t19_na_filter = "rush run 'dplyr::filter(df, !is.na(v_na))' {{data}}"
 t20_na_fill = "rush run 'dplyr::mutate(df, v_na = dplyr::coalesce(v_na, 0))' {{data}}"
 t21_na_mean = "rush run 'dplyr::summarise(df, mean_v_na = mean(v_na, na.rm = TRUE))' {{data}}"
+t22_anti_join = '''rush run 'dplyr::anti_join(dfs[[1]], dfs[[2]], by = "key") |> dplyr::select(id, key)' {{data}} {{keys}}'''
+t23_case = '''rush run 'dplyr::mutate(df, size = dplyr::if_else(v_float > 50, "big", "small"))' {{data}}'''
+t24_domain = '''rush run 'dplyr::transmute(df, id, domain = sub(".*@", "", email))' {{data}}'''
+t25_gz_count = '''rush run 'nrow(df)' {{data_gz}}'''
+t26_median = '''rush run 'dplyr::summarise(df, median_v_float = median(v_float))' {{data}}'''
+t27_dedup = '''rush run 'dplyr::distinct(df)' {{dups}}'''
+t28_rename = '''rush run 'dplyr::rename(df, value_int = v_int, value_float = v_float)' {{data}}'''
+t29_freq = '''rush run 'dplyr::count(df, name, sort = TRUE)' {{data}}'''
+t30_year = '''rush run 'dplyr::count(df, year = as.integer(format(date, "%Y")))' {{data}}'''
+t31_rank = '''rush run 'dplyr::mutate(df, rank = dplyr::min_rank(dplyr::desc(v_float)), .by = category) |> dplyr::select(id, category, v_float, rank)' {{data}}'''

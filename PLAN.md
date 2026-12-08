@@ -727,3 +727,22 @@ rule and the estimates start from the 1M cells), merged into the main run
 by size (new: `just merge MAIN OTHER --sizes ...`; every merge is recorded
 in env.json with the other run's arguments).
 
+**Ten more tasks (2026-12-08):** t22 anti-join (against the keys file, so the
+rows with odd keys), t23 conditional column, t24 text extraction (the email
+domain), t25 count of a gzip-compressed copy (rows_<n>.csv.gz; native or
+through zcat), t26 exact median, t27 removing duplicates (dups_<n>.csv: every
+10th row twice), t28 renaming columns (the first task whose column names are
+checked: `check_header`), t29 frequency table (most frequent first, ties in
+any order), t30 count per year, t31 rank within group (RANK, so ties share
+a rank). Each with a DuckDB reference and a Polars cross-check. The new
+files are generated next to rows_<n>.csv without changing it; a .gz is
+checked by what it decompresses to (compressed bytes can differ between
+zlib builds). 289 of the 340 new tool-task pairs have an idiomatic command,
+all validated against the references at 100 and 1,000 rows in the
+published image. Not supported, by design or by the tool: rank in xan (its
+rank breaks ties in input order), VisiData, Nushell and the AWKs without
+sort; anti-join in csvtk, sq (its cross-source join bug) and xsv; median
+and frequency table in the AWKs without sort; and most of them in xsv,
+datamash and zsv's own commands. frawk's rename is wrong (sub() on $0 is
+ignored, like field assignments).
+

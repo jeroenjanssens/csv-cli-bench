@@ -7,6 +7,8 @@ multithreaded = false
 interface = "verbs"
 
 # xan's expression language: `==` compares numbers, `eq` strings.
+# t31 is unsupported: `xan window` has rank (ties broken in input order, like
+# ROW_NUMBER) and dense_rank (no gaps), but no RANK with ties sharing a rank.
 [tasks]
 t00_one = "xan count {{one}}"
 t01_count = "xan count {{data}}"
@@ -29,3 +31,12 @@ t18_na_count = "xan agg 'count(v_na eq \"\") as na_v_na, count(s_na eq \"\") as 
 t19_na_filter = "xan filter 'v_na ne \"\"' {{data}}"
 t20_na_fill = "xan fill -s v_na -v 0 {{data}}"
 t21_na_mean = "xan agg 'mean(v_na) as mean_v_na' {{data}}"
+t22_anti_join = "sh -c 'xan join --anti key {{data}} key {{keys}} | xan select id,key'"
+t23_case = '''xan map 'if(v_float > 50, "big", "small") as size' {{data}}'''
+t24_domain = "sh -c 'xan map \"split(email, \\\"@\\\")[1] as domain\" {{data}} | xan select id,domain'"
+t25_gz_count = "xan count {{data_gz}}"
+t26_median = '''xan agg 'median(v_float) as median_v_float' {{data}}'''
+t27_dedup = "xan dedup {{dups}}"
+t28_rename = "xan rename value_int,value_float -s v_int,v_float {{data}}"
+t29_freq = "sh -c 'xan frequency -s name -l 0 {{data}} | xan select value,count'"
+t30_year = '''sh -c 'xan map "date[:4] as year" {{data}} | xan groupby year "count() as n"' '''

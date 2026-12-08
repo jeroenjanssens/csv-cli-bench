@@ -9,9 +9,10 @@ version = "frawk --version"
 # (-B interp) is faster; from about 1M rows Cranelift wins. Two frawk bugs, on every backend: it
 # concatenates before it divides (`s "," t / n` prints only the quotient; the
 # shared programs parenthesize), and in CSV mode an assignment to a field
-# doesn't change the record (t20 is wrong).
+# doesn't change the record, and neither does sub() on $0 (t20 and t28 are
+# wrong).
 multithreaded = false
 interface = "AWK"
 base = "awk"
 vars = { awk = "frawk -i csv" }
-known_wrong = ["t20_na_fill"]
+known_wrong = ["t20_na_fill", "t28_rename"]

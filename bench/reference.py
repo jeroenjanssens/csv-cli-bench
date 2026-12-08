@@ -21,7 +21,8 @@ from bench.schema import DUCKDB_COLUMNS
 def lookups(data: Path) -> dict[str, Path]:
     """The join targets that belong to a data file (rows_<n>.csv)."""
     n = data.stem.removeprefix("rows_")
-    return {"lookup_small": data.parent / "lookup_small.csv", "keys": data.parent / f"keys_{n}.csv"}
+    return {"lookup_small": data.parent / "lookup_small.csv", "keys": data.parent / f"keys_{n}.csv",
+            "data_gz": data.parent / f"rows_{n}.csv.gz", "dups": data.parent / f"dups_{n}.csv"}
 
 
 def _q(path: Path) -> str:
@@ -43,6 +44,10 @@ def duckdb_reference(sql: str, data: Path) -> Table:
                 "columns = {'key': 'VARCHAR', 'label': 'VARCHAR'})")
     con.execute(f"CREATE VIEW keys AS SELECT * FROM read_csv('{_q(lk['keys'])}', "
                 "columns = {'key': 'VARCHAR', 'weight': 'BIGINT'})")
+    for name in ("data_gz", "dups"):  # the same columns as data
+        if lk[name].exists():
+            con.execute(f"CREATE VIEW {name} AS SELECT * FROM read_csv('{_q(lk[name])}', header = true, "
+                        f"columns = {{{columns}}}, nullstr = '')")
     return _run(con, sql)
 
 
@@ -60,13 +65,17 @@ def _to_str(v: object) -> str:
     return str(v)
 
 
+SCHEMA = {
+    "id": pl.Int64, "key": pl.String, "category": pl.String, "v_int": pl.Int64,
+    "v_float": pl.Float64, "v_na": pl.Float64, "s_na": pl.String, "name": pl.String,
+    "email": pl.String, "date": pl.Date, "flag": pl.Boolean,
+}
+
+
 def _read(data: Path) -> pl.LazyFrame:
-    schema = {
-        "id": pl.Int64, "key": pl.String, "category": pl.String, "v_int": pl.Int64,
-        "v_float": pl.Float64, "v_na": pl.Float64, "s_na": pl.String, "name": pl.String,
-        "email": pl.String, "date": pl.Date, "flag": pl.Boolean,
-    }
-    return pl.scan_csv(data, schema=schema)
+    if data.suffix == ".gz":  # Polars decompresses only when reading eagerly
+        return pl.read_csv(data, schema=SCHEMA).lazy()
+    return pl.scan_csv(data, schema=SCHEMA)
 
 
 REVERSED = ["flag", "date", "email", "name", "s_na", "v_na", "v_float", "v_int", "category", "key", "id"]
@@ -101,6 +110,19 @@ POLARS: dict[str, Callable[..., pl.LazyFrame]] = {
     "t19_na_filter": lambda df, lk: df.filter(pl.col("v_na").is_not_null()),
     "t20_na_fill": lambda df, lk: df.with_columns(pl.col("v_na").fill_null(0)),
     "t21_na_mean": lambda df, lk: df.select(pl.col("v_na").mean().alias("mean_v_na")),
+    "t22_anti_join": lambda df, lk: df.join(lk["keys"], on="key", how="anti").select("id", "key"),
+    "t23_case": lambda df, lk: df.with_columns(
+        pl.when(pl.col("v_float") > 50).then(pl.lit("big")).otherwise(pl.lit("small")).alias("size")),
+    "t24_domain": lambda df, lk: df.select("id", pl.col("email").str.split("@").list.get(1).alias("domain")),
+    "t25_gz_count": lambda df, lk: lk["data_gz"].select(pl.len().alias("n")),
+    "t26_median": lambda df, lk: df.select(pl.col("v_float").median().alias("median_v_float")),
+    "t27_dedup": lambda df, lk: lk["dups"].unique(),
+    "t28_rename": lambda df, lk: df.rename({"v_int": "value_int", "v_float": "value_float"}),
+    "t29_freq": lambda df, lk: df.group_by("name").agg(pl.len().alias("n")).sort("n", descending=True),
+    "t30_year": lambda df, lk: df.group_by(pl.col("date").dt.year().cast(pl.Int64).alias("year")).agg(pl.len().alias("n")),
+    "t31_rank": lambda df, lk: df.select(
+        "id", "category", "v_float",
+        pl.col("v_float").rank("min", descending=True).over("category").cast(pl.Int64).alias("rank")),
 }
 
 
@@ -110,6 +132,9 @@ def polars_reference(task_id: str, data: Path) -> Table:
         "lookup_small": pl.scan_csv(paths["lookup_small"], schema={"key": pl.String, "label": pl.String}),
         "keys": pl.scan_csv(paths["keys"], schema={"key": pl.String, "weight": pl.Int64}),
     }
+    for name in ("data_gz", "dups"):
+        if paths[name].exists():
+            lk[name] = _read(paths[name])
     df = POLARS[task_id](_read(data), lk).collect()
     rows = [[_to_str(v) for v in row] for row in df.iter_rows()]
     return Table(header=df.columns, rows=rows)
@@ -121,7 +146,7 @@ def reference(task_id: str, task: dict, data: Path) -> Table:
     if task_id not in POLARS:
         raise KeyError(f"{task_id}: no Polars cross-check in bench/reference.py")
     problem = compare(polars_reference(task_id, data), ref, ordered=task.get("ordered", False),
-                      order_by=task.get("order_by"))
+                      order_by=task.get("order_by"), check_header=task.get("check_header", False))
     if problem:
         raise RuntimeError(f"{task_id} on {data.name}: DuckDB and Polars references disagree: {problem}")
     return ref

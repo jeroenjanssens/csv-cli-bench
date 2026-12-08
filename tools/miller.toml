@@ -33,3 +33,13 @@ t18_na_count = "mlr --icsv --ocsv stats1 -a null_count -f v_na,s_na {{data}}"
 t19_na_filter = "mlr --icsv --ocsv filter 'is_not_empty($v_na)' {{data}}"
 t20_na_fill = "mlr --icsv --ocsv put 'if (is_empty($v_na)) { $v_na = 0 }' {{data}}"
 t21_na_mean = "mlr --icsv --ocsv stats1 -a mean -f v_na {{data}}"
+t22_anti_join = "mlr --icsv --ocsv join --np --ur -j key -f {{keys}} then cut -o -f id,key {{data}}"
+t23_case = '''mlr --icsv --ocsv put '$size = $v_float > 50 ? "big" : "small"' {{data}}'''
+t24_domain = '''mlr --icsv --ocsv put '$domain = splitax($email, "@")[2]' then cut -o -f id,domain {{data}}'''
+t25_gz_count = "mlr --icsv --ocsv count {{data_gz}}"
+t26_median = "mlr --icsv --ocsv stats1 -i -a median -f v_float {{data}}"
+t27_dedup = "mlr --icsv --ocsv uniq -a {{dups}}"
+t28_rename = "mlr --icsv --ocsv rename v_int,value_int,v_float,value_float {{data}}"
+t29_freq = "mlr --icsv --ocsv count-distinct -f name then sort -nr count {{data}}"
+t30_year = '''mlr --icsv --ocsv put '$year = splitax($date, "-")[1]' then count-distinct -f year {{data}}'''
+t31_rank = '''mlr --icsv --ocsv sort -f category -nr v_float then put '@n[$category] += 1; if (is_absent(@last[$category]) || $v_float != @last[$category]) { @r[$category] = @n[$category] } @last[$category] = $v_float; $rank = @r[$category]' then cut -o -f id,category,v_float,rank {{data}}'''

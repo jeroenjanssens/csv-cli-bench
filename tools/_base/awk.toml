@@ -28,3 +28,10 @@ t18_na_count = "{{awk}} 'NR > 1 { a += ($6 == \"\"); b += ($7 == \"\") } END { p
 t19_na_filter = "{{awk}} 'NR == 1 || $6 != \"\"' {{data}}"
 t20_na_fill = "{{awk}} 'BEGIN { OFS = \",\" } NR > 1 { if ($6 == \"\") $6 = 0; } { print }' {{data}}"
 t21_na_mean = "{{awk}} 'NR > 1 && $6 != \"\" { s += $6; n++ } END { print \"mean_v_na\"; print s / n }' {{data}}"
+t22_anti_join = '''{{awk}} 'NR == FNR { if (FNR > 1) k[$1] = 1; next; } FNR == 1 { print "id,key"; next; } !($2 in k) { print $1 "," $2; }' {{keys}} {{data}}'''
+t23_case = '''{{awk}} 'NR == 1 { print $0 ",size"; next; } { print $0 "," (($5 > 50) ? "big" : "small"); }' {{data}}'''
+t24_domain = '''{{awk}} 'NR == 1 { print "id,domain"; next; } { split($9, a, "@"); print $1 "," a[2]; }' {{data}}'''
+t25_gz_count = '''sh -c 'zcat {{data_gz}} | {{awk}} "END { print NR - 1; }"' '''
+t27_dedup = '''{{awk}} '!seen[$0]++' {{dups}}'''
+t28_rename = '''{{awk}} 'NR == 1 { sub(/v_int/, "value_int"); sub(/v_float/, "value_float"); } { print; }' {{data}}'''
+t30_year = '''{{awk}} 'NR > 1 { n[substr($10, 1, 4)]++; } END { print "year,n"; for (y in n) print y "," n[y]; }' {{data}}'''

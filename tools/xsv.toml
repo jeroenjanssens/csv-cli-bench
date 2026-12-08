@@ -25,3 +25,6 @@ t16_join_small = "sh -c 'xsv join key {{data}} key {{lookup_small}} | xsv select
 t17_join_large = "sh -c 'xsv join key {{data}} key {{keys}} | xsv select id,key,weight'"
 t19_na_filter = "xsv search -s v_na . {{data}}"
 t21_na_mean = "sh -c 'xsv stats -s v_na {{data}} | xsv select mean'"
+t25_gz_count = "sh -c 'zcat {{data_gz}} | xsv count'"
+t26_median = "sh -c 'xsv stats --median -s v_float {{data}} | xsv select median'"
+t29_freq = "sh -c 'xsv frequency -s name -l 0 {{data}} | xsv select value,count'"

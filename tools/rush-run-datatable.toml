@@ -40,3 +40,13 @@ t18_na_count = "rush run -l data.table 'fread(\"{{data}}\", na.strings = \"\")[,
 t19_na_filter = "rush run -l data.table 'fread(\"{{data}}\")[!is.na(v_na)]'"
 t20_na_fill = "rush run -l data.table 'fread(\"{{data}}\")[is.na(v_na), v_na := 0][]'"
 t21_na_mean = "rush run -l data.table 'fread(\"{{data}}\")[, .(mean_v_na = mean(v_na, na.rm = TRUE))]'"
+t22_anti_join = '''rush run -l data.table 'fread("{{data}}")[!fread("{{keys}}"), on = "key", .(id, key)]''''
+t23_case = '''rush run -l data.table 'fread("{{data}}")[, size := fifelse(v_float > 50, "big", "small")][]''''
+t24_domain = '''rush run -l data.table 'fread("{{data}}")[, .(id, domain = sub(".*@", "", email))]''''
+t25_gz_count = '''rush run -l data.table 'fread(cmd = "zcat {{data_gz}}")[, .(n = .N)]''''
+t26_median = '''rush run -l data.table 'fread("{{data}}")[, .(median_v_float = median(v_float))]''''
+t27_dedup = '''rush run -l data.table 'unique(fread("{{dups}}"))''''
+t28_rename = '''rush run -l data.table 'setnames(fread("{{data}}"), c("v_int", "v_float"), c("value_int", "value_float"))[]''''
+t29_freq = '''rush run -l data.table 'fread("{{data}}")[, .N, by = name][order(-N)]''''
+t30_year = '''rush run -l data.table 'fread("{{data}}")[, .N, by = .(year = year(date))]''''
+t31_rank = '''rush run -l data.table 'fread("{{data}}")[, rank := frank(-v_float, ties.method = "min"), by = category][, .(id, category, v_float, rank)]''''

@@ -64,14 +64,17 @@ def _sort_key(row: list[object]) -> tuple:
 
 
 def compare(actual: Table, expected: Table, ordered: bool, order_by: list[str] | None = None,
-            rel_tol: float = REL_TOL, header_optional: bool = False) -> str | None:
+            rel_tol: float = REL_TOL, header_optional: bool = False, check_header: bool = False) -> str | None:
     """None if `actual` matches `expected`, else a short description of the first difference.
 
     ordered:  rows must come in the reference's order.
     order_by: only these columns' sequence must match (ties may come in any order);
               the rows themselves are compared as a multiset.
     header_optional: the output may lack a header line (scalar results).
+    check_header: the column names must match too (otherwise only positions count).
     """
+    if check_header and [h.strip() for h in actual.header] != expected.header:
+        return f"columns {actual.header}, expected {expected.header}"
     rows = actual.rows
     if header_optional and len(rows) == len(expected.rows) - 1 and actual.header:
         rows = [actual.header, *rows]  # no header line: the first line is data

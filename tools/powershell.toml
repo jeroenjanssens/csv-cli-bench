@@ -40,3 +40,13 @@ t18_na_count = "pwsh -NoProfile -Command '$d = Import-Csv {{data}}; [pscustomobj
 t19_na_filter = "pwsh -NoProfile -Command 'Import-Csv {{data}} | Where-Object v_na -ne \"\" | ConvertTo-Csv'"
 t20_na_fill = "pwsh -NoProfile -Command 'Import-Csv {{data}} | ForEach-Object { if ($_.v_na -eq \"\") { $_.v_na = 0 }; $_ } | ConvertTo-Csv'"
 t21_na_mean = "pwsh -NoProfile -Command '[pscustomobject]@{ mean_v_na = (Import-Csv {{data}} | Where-Object v_na -ne \"\" | Measure-Object v_na -Average).Average } | ConvertTo-Csv'"
+t22_anti_join = '''pwsh -NoProfile -Command '$k = @{}; Import-Csv {{keys}} | ForEach-Object { $k[$_.key] = 1 }; Import-Csv {{data}} | Where-Object { -not $k.ContainsKey($_.key) } | Select-Object id, key | ConvertTo-Csv''''
+t23_case = '''pwsh -NoProfile -Command 'Import-Csv {{data}} | Select-Object *, @{ Name = "size"; Expression = { if ([double]$_.v_float -gt 50) { "big" } else { "small" } } } | ConvertTo-Csv''''
+t24_domain = '''pwsh -NoProfile -Command 'Import-Csv {{data}} | Select-Object id, @{ Name = "domain"; Expression = { $_.email.Split("@")[1] } } | ConvertTo-Csv''''
+t25_gz_count = '''sh -c 'zcat {{data_gz}} | pwsh -NoProfile -Command "(\$input | ConvertFrom-Csv | Measure-Object).Count"' '''
+t26_median = '''pwsh -NoProfile -Command '$v = Import-Csv {{data}} | ForEach-Object { [double]$_.v_float } | Sort-Object; $n = $v.Count; [pscustomobject]@{ median_v_float = if ($n % 2) { $v[($n - 1) / 2] } else { ($v[$n / 2 - 1] + $v[$n / 2]) / 2 } } | ConvertTo-Csv''''
+t27_dedup = '''pwsh -NoProfile -Command 'Import-Csv {{dups}} | Select-Object * -Unique | ConvertTo-Csv''''
+t28_rename = '''pwsh -NoProfile -Command 'Import-Csv {{data}} | Select-Object id, key, category, @{ Name = "value_int"; Expression = { $_.v_int } }, @{ Name = "value_float"; Expression = { $_.v_float } }, v_na, s_na, name, email, date, flag | ConvertTo-Csv''''
+t29_freq = '''pwsh -NoProfile -Command 'Import-Csv {{data}} | Group-Object name | Sort-Object Count -Descending | Select-Object @{ Name = "name"; Expression = { $_.Name } }, @{ Name = "n"; Expression = { $_.Count } } | ConvertTo-Csv''''
+t30_year = '''pwsh -NoProfile -Command 'Import-Csv {{data}} | Group-Object { $_.date.Substring(0, 4) } | Select-Object @{ Name = "year"; Expression = { $_.Name } }, @{ Name = "n"; Expression = { $_.Count } } | ConvertTo-Csv''''
+t31_rank = '''pwsh -NoProfile -Command 'Import-Csv {{data}} | Group-Object category | ForEach-Object { $i = 0; $r = 0; $prev = $null; foreach ($x in ($_.Group | Sort-Object { [double]$_.v_float } -Descending)) { $i++; if ($x.v_float -ne $prev) { $r = $i; $prev = $x.v_float }; [pscustomobject]@{ id = $x.id; category = $x.category; v_float = $x.v_float; rank = $r } } } | ConvertTo-Csv''''

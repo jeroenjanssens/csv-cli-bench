@@ -41,3 +41,9 @@ def test_every_tool_says_how_it_is_used():
         assert tool.get("interface"), f"{name}: no interface"
         if "sql" in tool:
             assert set(tool["sql"]) == {"command", "engine"}, f"{name}: sql needs command and engine"
+
+
+def test_single_holds_only_env_and_vars():
+    """A key written after [single] belongs to it: known_wrong there would be ignored."""
+    for name, tool in TOOLS.items():
+        assert set(tool.get("single", {})) <= {"env", "vars"}, f"{name}: {set(tool['single'])} in [single]"

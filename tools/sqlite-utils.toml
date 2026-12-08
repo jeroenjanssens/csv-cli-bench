@@ -34,3 +34,13 @@ t18_na_count = '''sqlite-utils memory --csv {{data}} "SELECT count(*) - count(v_
 t19_na_filter = "sqlite-utils memory --csv {{data}} 'SELECT * FROM {{table}} WHERE v_na IS NOT NULL'"
 t20_na_fill = "sqlite-utils memory --csv {{data}} 'SELECT id, key, category, v_int, v_float, coalesce(v_na, 0) AS v_na, s_na, name, email, date, flag FROM {{table}}'"
 t21_na_mean = "sqlite-utils memory --csv {{data}} 'SELECT avg(v_na) AS mean_v_na FROM {{table}}'"
+t22_anti_join = '''sqlite-utils memory --csv {{data}} {{keys}} "SELECT d.id, d.key FROM {{table}} AS d WHERE NOT EXISTS (SELECT 1 FROM {{keys_table}} AS k WHERE k.key = d.key)"'''
+t23_case = '''sqlite-utils memory --csv {{data}} "SELECT *, CASE WHEN v_float > 50 THEN 'big' ELSE 'small' END AS size FROM {{table}}"'''
+t24_domain = '''sqlite-utils memory --csv {{data}} "SELECT id, substr(email, instr(email, '@') + 1) AS domain FROM {{table}}"'''
+t25_gz_count = '''sh -c 'zcat {{data_gz}} | sqlite-utils memory --csv - "SELECT count(*) AS n FROM stdin"' '''
+t26_median = '''sqlite-utils memory --csv {{data}} "SELECT avg(v_float) AS median_v_float FROM (SELECT v_float FROM {{table}} ORDER BY v_float LIMIT 2 - (SELECT count(*) FROM {{table}}) % 2 OFFSET (SELECT (count(*) - 1) / 2 FROM {{table}}))"'''
+t27_dedup = '''sqlite-utils memory --csv {{dups}} "SELECT DISTINCT * FROM {{dups_table}}"'''
+t28_rename = '''sqlite-utils memory --csv {{data}} "SELECT id, key, category, v_int AS value_int, v_float AS value_float, v_na, s_na, name, email, date, flag FROM {{table}}"'''
+t29_freq = '''sqlite-utils memory --csv {{data}} "SELECT name, count(*) AS n FROM {{table}} GROUP BY name ORDER BY n DESC"'''
+t30_year = '''sqlite-utils memory --csv {{data}} "SELECT CAST(strftime('%Y', date) AS INTEGER) AS year, count(*) AS n FROM {{table}} GROUP BY year"'''
+t31_rank = '''sqlite-utils memory --csv {{data}} "SELECT id, category, v_float, rank() OVER (PARTITION BY category ORDER BY v_float DESC) AS rank FROM {{table}}"'''
