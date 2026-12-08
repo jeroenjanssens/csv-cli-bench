@@ -671,3 +671,13 @@ t10_sort_multi t11_topn`, quiet machine, BENCH_MEMORY=48g) and merge them
 in (`just merge MAIN RERUN --tools gawk --tasks t09_sort_num t10_sort_multi
 t11_topn`; `--tasks` is new, so the other gawk cells stay).
 
+**More tasks that were supported after all (2026-12-08):** every
+unsupported task checked again. zsv does 12 more with `zsv sql` (all but
+regex: derive, both sorts, top 10, group by key, distinct, both joins and
+the four missing-value tasks); they had been left out without a recorded
+reason. Nushell does the two-key sort with `sort-by --custom`. Both
+checked against the references at 100 to 10,000 rows. They join the GNU
+Awk rerun: one `just bench` and one `just merge` per tool, each with only
+that tool's new tasks (merge replaces tools x tasks), then a new messy-CSV
+check (zsv's distinct is one of its tasks).
+

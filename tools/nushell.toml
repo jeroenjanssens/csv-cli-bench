@@ -6,7 +6,8 @@ version = "nu --version"
 multithreaded = false
 
 # `open` infers column types; `to csv` writes the result. An empty field is
-# an empty string, not null.
+# an empty string, not null. Two sort keys in opposite directions take
+# `sort-by --custom`, with a closure that says whether a comes before b.
 [tasks]
 t00_one = "nu -c '1'"
 t01_count = "nu -c 'open {{data}} | length'"
@@ -18,6 +19,7 @@ t06_filter_str = "nu -c 'open {{data}} | where category == \"C07\" | to csv'"
 t07_filter_regex = '''nu -c "open {{data}} | where email =~ '^[a-z]+\.[a-z]+@example\.(org|net)$' | to csv"'''
 t08_derive = "nu -c 'open {{data}} | insert product {|r| $r.v_int * $r.v_float } | to csv'"
 t09_sort_num = "nu -c 'open {{data}} | sort-by v_float --reverse | to csv'"
+t10_sort_multi = "nu -c 'open {{data}} | sort-by --custom {|a, b| if $a.category == $b.category { $a.v_int > $b.v_int } else { $a.category < $b.category } } | to csv'"
 t11_topn = "nu -c 'open {{data}} | sort-by id --reverse | first 10 | to csv'"
 t12_agg = "nu -c 'let d = open {{data}}; [{sum_v_int: ($d.v_int | math sum), mean_v_float: ($d.v_float | math avg)}] | to csv'"
 t13_groupby_low = "nu -c 'open {{data}} | group-by category --to-table | each {|g| {category: $g.category, n: ($g.items | length), sum_v_int: ($g.items.v_int | math sum), mean_v_float: ($g.items.v_float | math avg)} } | to csv'"
