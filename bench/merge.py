@@ -6,6 +6,7 @@ run's env.json records what was replaced, from which run, and when.
 
 Usage: python -m bench.merge results/<user>/<machine>/<main> results/<user>/<machine>/<other> --tools frawk
        [--tasks t09_sort_num t10_sort_multi]   (only these tasks of those tools; default: all)
+       [--sizes 10000000 100000000]           (only these sizes; with --sizes, --tools is optional)
 """
 
 from __future__ import annotations
@@ -24,14 +25,19 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("main", type=Path)
     ap.add_argument("other", type=Path)
-    ap.add_argument("--tools", nargs="+", required=True)
+    ap.add_argument("--tools", nargs="+", help="replace these tools (default with --sizes: every tool)")
     ap.add_argument("--tasks", nargs="+", help="replace only these tasks of the tools (default: every task)")
+    ap.add_argument("--sizes", type=int, nargs="+", help="replace only these sizes (default: every size)")
     args = ap.parse_args(argv)
-    tools = set(args.tools)
+    if not args.tools and not args.sizes:
+        ap.error("give --tools, --sizes or both")
+    tools = set(args.tools) if args.tools else None
     tasks = set(args.tasks) if args.tasks else None
+    sizes = set(args.sizes) if args.sizes else None
 
     def replaced(c: dict) -> bool:
-        return c["tool"] in tools and (tasks is None or c["task"] in tasks)
+        return ((tools is None or c["tool"] in tools) and (tasks is None or c["task"] in tasks)
+                and (sizes is None or c["size"] in sizes))
 
     def read(run: Path) -> list[dict]:
         return [json.loads(line) for line in (run / "cells.jsonl").read_text().splitlines()]
@@ -39,7 +45,9 @@ def main(argv: list[str] | None = None) -> int:
     kept = [c for c in read(args.main) if not replaced(c)]
     new = [c for c in read(args.other) if replaced(c)]
     if not new:
-        sys.exit(f"no cells for {', '.join(sorted(tools))}{' ' + ', '.join(sorted(tasks)) if tasks else ''} in {args.other}")
+        sys.exit(f"no cells to merge from {args.other}")
+    if tools is None:
+        tools = {c["tool"] for c in new}
     for c in new:
         moved = []
         for rel in c["runs"]:
@@ -58,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
     env.setdefault("merged", []).append({
         "tools": sorted(tools),
         **({"tasks": sorted(tasks)} if tasks else {}),
+        **({"sizes": sorted(sizes)} if sizes else {}),
+        "args": other_env.get("args"),
         "from": args.other.name,
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "image": other_env.get("image"),
@@ -67,8 +77,8 @@ def main(argv: list[str] | None = None) -> int:
         env.setdefault("tools", {})[t] = other_env.get("tools", {}).get(t)
     env_path.write_text(json.dumps(env, indent=2) + "\n")
     collect(args.main)
-    print(f"replaced {len(new)} cells for {', '.join(sorted(tools))}{' (' + ', '.join(sorted(tasks)) + ')' if tasks else ''}",
-          file=sys.stderr)
+    print(f"replaced {len(new)} cells for {len(tools)} tools{' (' + ', '.join(sorted(tasks)) + ')' if tasks else ''}"
+          f"{' at ' + ', '.join(f'{z:,}' for z in sorted(sizes)) + ' rows' if sizes else ''}", file=sys.stderr)
     return 0
 
 

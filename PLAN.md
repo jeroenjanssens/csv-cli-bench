@@ -714,3 +714,16 @@ no row filter, sort order or join, distinct can't drop the result column,
 and an empty field is an error. They join the rerun (`--tools datamash
 --tasks t03_select t04_reorder`).
 
+**10M and 100M rows (2026-12-08):** the full run (3 rounds everywhere) would
+not fit its 72-hour budget: after 1M, 10M and 100M were projected at about
+5 days. Decision: keep 3 rounds, but commands slower than 10 s get 1 timed
+run per round (`--slow 10`, before 60), about 3.5 days. The running
+process can't change its rules, so it is stopped once 1M is done (when 10M
+validation starts), the reruns for the new tasks run up to 1M with the
+main run's rules, and 10M and 100M become a run of their own: `just bench
+--sizes 10000000 100000000 --rounds 3 --large-rounds 3 --slow 10
+--continue-from MAIN --max-hours 120` (new: --continue-from, so the skip
+rule and the estimates start from the 1M cells), merged into the main run
+by size (new: `just merge MAIN OTHER --sizes ...`; every merge is recorded
+in env.json with the other run's arguments).
+

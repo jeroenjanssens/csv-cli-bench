@@ -28,3 +28,22 @@ def test_merge_only_the_given_tasks(tmp_path):
     assert got[("mawk", "t09_sort_num")]["status"] == "unsupported"  # kept: not one of the tools
     env = json.loads((main / "env.json").read_text())
     assert env["merged"][0]["tools"] == ["gawk"] and env["merged"][0]["tasks"] == ["t09_sort_num"]
+
+
+def test_merge_by_size_adds_the_larger_sizes(tmp_path):
+    main, big = tmp_path / "main", tmp_path / "big"
+    c = lambda tool, size, detail="": {**cell(tool, "t01_count", "ok", detail), "size": size}  # noqa: E731
+    write_run(main, [c("gawk", 1_000_000), c("mawk", 1_000_000)])
+    write_run(big, [c("gawk", 10_000_000, "big"), c("mawk", 10_000_000, "big"), c("gawk", 1_000_000, "not this")])
+    merge.main([str(main), str(big), "--sizes", "10000000"])
+    got = {(x["tool"], x["size"]): x["detail"] for x in map(json.loads, (main / "cells.jsonl").read_text().splitlines())}
+    assert got == {("gawk", 1_000_000): "", ("mawk", 1_000_000): "", ("gawk", 10_000_000): "big", ("mawk", 10_000_000): "big"}
+    assert json.loads((main / "env.json").read_text())["merged"][0]["sizes"] == [10_000_000]
+
+
+def test_merge_needs_tools_or_sizes(tmp_path):
+    import pytest
+    main, other = tmp_path / "main", tmp_path / "other"
+    write_run(main, []); write_run(other, [])
+    with pytest.raises(SystemExit):
+        merge.main([str(main), str(other)])

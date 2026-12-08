@@ -353,6 +353,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--large-rounds", type=int, default=1, help="rounds for large sizes")
     ap.add_argument("--single-up-to", type=int, default=10_000_000, help="largest size timed with one thread")
     ap.add_argument("--cpu", type=int, default=0, help="CPU to pin single-threaded runs to")
+    ap.add_argument("--continue-from", type=Path, default=None,
+                    help="an earlier run of the same machine whose cells the skip rule and estimates start from")
     ap.add_argument("--max-hours", type=float, default=None,
                     help="time budget for the whole run: cells that would end past it are skipped (default: none)")
     ap.add_argument("--counters", action="store_true", help="also record instructions and cycles")
@@ -386,6 +388,16 @@ def main(argv: list[str] | None = None) -> int:
 
     def over_budget(seconds: float) -> bool:
         return deadline is not None and time.monotonic() + seconds > deadline
+
+    # Larger sizes as a run of their own: the skip rule and the estimates start from the earlier run's cells.
+    if args.continue_from:
+        earlier = [Cell(**json.loads(line)) for line in (args.continue_from / "cells.jsonl").read_text().splitlines()]
+        for c in sorted(earlier, key=lambda c: c.size):
+            if c.size < min(args.sizes):
+                previous[(c.tool, c.task, c.mode)] = c
+                history.setdefault((c.tool, c.task, c.mode), []).append(c)
+        print(f"continuing from {args.continue_from}: {len(previous)} cells up to {max((c.size for c in earlier), default=0):,} rows",
+              file=sys.stderr)
 
     # Every cell, per size, before anything runs: the plan.
     batches: dict[int, list[Cell]] = {}
