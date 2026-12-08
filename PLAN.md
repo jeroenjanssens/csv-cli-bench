@@ -679,5 +679,9 @@ reason. Nushell does the two-key sort with `sort-by --custom`. Both
 checked against the references at 100 to 10,000 rows. They join the GNU
 Awk rerun: one `just bench` and one `just merge` per tool, each with only
 that tool's new tasks (merge replaces tools x tasks), then a new messy-CSV
-check (zsv's distinct is one of its tasks).
+check (zsv's distinct is one of its tasks). The two Unix pipelines (uutils
+and GNU) also get Count missing (`cut | grep -c '^$'`) and Fill missing
+(`sed`, which joins their tools); xan's two-key sort stays unsupported (two
+stable sorts in a row work, but xan doesn't document that its sort is
+stable).
 

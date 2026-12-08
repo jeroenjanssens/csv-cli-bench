@@ -12,9 +12,9 @@ vars = { par = "--parallel=1 " }
 [vars]
 par = ""
 
-# The classic Unix tools (head, cut, grep, sort, join, uniq, wc), with awk only
-# where nothing else will do. On Ubuntu 26.04 head, cut, sort, join and wc are
-# uutils coreutils (the Rust rewrite, rust-coreutils 0.10.0); grep is GNU grep.
+# The classic Unix tools (head, cut, grep, sed, sort, join, uniq, wc), with awk
+# only where nothing else will do (arithmetic). On Ubuntu 26.04 head, cut, sort, join and wc are
+# uutils coreutils (the Rust rewrite, rust-coreutils 0.10.0); grep and sed are GNU's.
 # None of them understands CSV quoting: they are
 # correct on the clean benchmark data only (see the messy-CSV check).
 # LC_ALL=C for byte-order sorting. Sorting keeps the header line on top.
@@ -33,3 +33,5 @@ t15_distinct = "sh -c 'echo name; tail -n +2 {{data}} | cut -d, -f8 | sort {{par
 t16_join_small = "bash -c 'echo id,key,label; join -t, -1 2 -2 1 -o 1.1,1.2,2.2 <(tail -n +2 {{data}} | sort {{par}}-t, -k2,2) <(tail -n +2 {{lookup_small}} | sort {{par}}-t, -k1,1)'"
 t17_join_large = "bash -c 'echo id,key,weight; join -t, -1 2 -2 1 -o 1.1,1.2,2.2 <(tail -n +2 {{data}} | sort {{par}}-t, -k2,2) <(tail -n +2 {{keys}} | sort {{par}}-t, -k1,1)'"
 t19_na_filter = "grep -Ev '^([^,]*,){5},' {{data}}"
+t18_na_count = '''sh -c 'echo na_v_na,na_s_na; echo "$(cut -d, -f6 {{data}} | grep -c "^$"),$(cut -d, -f7 {{data}} | grep -c "^$")"' '''
+t20_na_fill = '''sed -E 's/^(([^,]*,){5}),/\10,/' {{data}}'''

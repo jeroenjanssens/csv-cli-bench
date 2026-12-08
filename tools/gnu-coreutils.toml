@@ -14,7 +14,7 @@ par = ""
 
 # The same pipelines as the uutils entry ("Unix pipeline (uutils)"), with GNU
 # coreutils 9.7 instead: Ubuntu 26.04 installs them next to uutils with a
-# `gnu` prefix (gnuhead, gnucut, gnusort, gnujoin, gnuwc). grep is GNU grep
+# `gnu` prefix (gnuhead, gnucut, gnusort, gnujoin, gnuwc). grep and sed are GNU's
 # in both, and t04 uses awk in both. They don't understand CSV quoting: they are
 # correct on the clean benchmark data only (see the messy-CSV check).
 # LC_ALL=C for byte-order sorting. Sorting keeps the header line on top.
@@ -33,3 +33,5 @@ t15_distinct = "sh -c 'echo name; gnutail -n +2 {{data}} | gnucut -d, -f8 | gnus
 t16_join_small = "bash -c 'echo id,key,label; gnujoin -t, -1 2 -2 1 -o 1.1,1.2,2.2 <(gnutail -n +2 {{data}} | gnusort {{par}}-t, -k2,2) <(gnutail -n +2 {{lookup_small}} | gnusort {{par}}-t, -k1,1)'"
 t17_join_large = "bash -c 'echo id,key,weight; gnujoin -t, -1 2 -2 1 -o 1.1,1.2,2.2 <(gnutail -n +2 {{data}} | gnusort {{par}}-t, -k2,2) <(gnutail -n +2 {{keys}} | gnusort {{par}}-t, -k1,1)'"
 t19_na_filter = "grep -Ev '^([^,]*,){5},' {{data}}"
+t18_na_count = '''sh -c 'echo na_v_na,na_s_na; echo "$(gnucut -d, -f6 {{data}} | grep -c "^$"),$(gnucut -d, -f7 {{data}} | grep -c "^$")"' '''
+t20_na_fill = '''sed -E 's/^(([^,]*,){5}),/\10,/' {{data}}'''
