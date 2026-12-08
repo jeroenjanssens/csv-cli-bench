@@ -5,6 +5,8 @@ version = "qsv --version"
 # Several commands use all cores (sqlp through Polars, and others with an
 # index, which the contract doesn't allow).
 multithreaded = true
+interface = "verbs"
+sql = { command = "qsv sqlp", engine = "Polars" }
 
 [single]
 env = { QSV_MAX_JOBS = "1", POLARS_MAX_THREADS = "1" }

@@ -3,30 +3,15 @@ display = "zsv"
 url = "https://github.com/liquidaty/zsv"
 version = "zsv version"
 multithreaded = false
+interface = "verbs"
+# Runs from before the split into zsv and zsv sql used `zsv sql` for some tasks.
+sql = { command = "zsv sql", engine = "SQLite" }
 
-# Its own commands for count and select, `zsv sql` (SQLite) for the rest.
-# In `zsv sql` the first file is the table `data`, the second `data2`.
-# Every column is text: numbers need CAST, and a missing value is '', not
-# NULL. No regex: SQLite has no REGEXP of its own, and zsv adds none.
+# zsv's own commands only: count, select (with -H for the first rows). For
+# everything else zsv hands the CSV to SQLite: that is the "zsv sql" entry.
 [tasks]
 t00_one = "zsv count {{one}}"
 t01_count = "zsv count {{data}}"
 t02_head = "zsv select -H 10 {{data}}"
 t03_select = "zsv select {{data}} -- id email"
 t04_reorder = "zsv select {{data}} -- flag date email name s_na v_na v_float v_int category key id"
-t05_filter_num = "zsv sql {{data}} 'SELECT * FROM data WHERE CAST(v_float AS REAL) > 50 AND CAST(v_int AS INTEGER) < 10'"
-t06_filter_str = "zsv sql {{data}} \"SELECT * FROM data WHERE category = 'C07'\""
-t08_derive = "zsv sql {{data}} 'SELECT *, CAST(v_int AS INTEGER) * CAST(v_float AS REAL) AS product FROM data'"
-t09_sort_num = "zsv sql {{data}} 'SELECT * FROM data ORDER BY CAST(v_float AS REAL) DESC'"
-t10_sort_multi = "zsv sql {{data}} 'SELECT * FROM data ORDER BY category, CAST(v_int AS INTEGER) DESC'"
-t11_topn = "zsv sql {{data}} 'SELECT * FROM data ORDER BY CAST(id AS INTEGER) DESC LIMIT 10'"
-t12_agg = "zsv sql {{data}} 'SELECT sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM data'"
-t13_groupby_low = "zsv sql {{data}} 'SELECT category, count(*) AS n, sum(v_int) AS sum_v_int, avg(v_float) AS mean_v_float FROM data GROUP BY category'"
-t14_groupby_high = "zsv sql {{data}} 'SELECT key, count(*) AS n, sum(v_int) AS sum_v_int FROM data GROUP BY key'"
-t15_distinct = "zsv sql {{data}} 'SELECT DISTINCT name FROM data'"
-t16_join_small = "zsv sql {{data}} {{lookup_small}} 'SELECT d.id, d.key, l.label FROM data AS d JOIN data2 AS l ON d.key = l.key'"
-t17_join_large = "zsv sql {{data}} {{keys}} 'SELECT d.id, d.key, k.weight FROM data AS d JOIN data2 AS k ON d.key = k.key'"
-t18_na_count = '''zsv sql {{data}} "SELECT sum(v_na = '') AS na_v_na, sum(s_na = '') AS na_s_na FROM data"'''
-t19_na_filter = '''zsv sql {{data}} "SELECT * FROM data WHERE v_na <> ''"'''
-t20_na_fill = '''zsv sql {{data}} "SELECT id, key, category, v_int, v_float, CASE WHEN v_na = '' THEN 0 ELSE v_na END AS v_na, s_na, name, email, date, flag FROM data"'''
-t21_na_mean = '''zsv sql {{data}} "SELECT avg(CAST(NULLIF(v_na, '') AS REAL)) AS mean_v_na FROM data"'''

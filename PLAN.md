@@ -685,3 +685,16 @@ and GNU) also get Count missing (`cut | grep -c '^$'`) and Fill missing
 stable sorts in a row work, but xan doesn't document that its sort is
 stable).
 
+**zsv split, and the interface of every cell (2026-12-08):** with `zsv sql`
+the user writes SQL and SQLite runs it; zsv only loads the CSV. So zsv is
+now its own commands only (count, head, select, reorder), and "zsv sql" a
+separate entry that does every task it can through SQL, like "qsv sqlp".
+Every tool also says how it is used (`interface`, and `sql` for tools that
+mix: qsv's sqlp, csvkit's csvsql, sq's sql). The site labels every cell
+with its interface, marks cells that run SQL through another engine than
+the tool's own commands, and shows it in the leaderboard, on task pages
+and on tool pages. The rerun therefore also covers zsv sql (every task)
+and zsv's four former SQL tasks (now unsupported: `just merge MAIN RERUN
+--tools zsv --tasks t05_filter_num t06_filter_str t12_agg
+t13_groupby_low`).
+

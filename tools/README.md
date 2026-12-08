@@ -5,6 +5,14 @@ One TOML file per tool. Fields:
 - `name`, `display`, `url`
 - `version`: command that prints the version (recorded with every run)
 - `multithreaded`: if true, the tool also runs in single-threaded mode
+- `interface`: how the tool is used: `verbs` (its own commands), `AWK`,
+  `SQL (DuckDB)` (SQL, and the engine that runs it), `R (dplyr)`, ... The
+  site labels every cell with it.
+- `sql`: for a tool that also runs SQL through a subcommand, that command
+  and its engine: `sql = { command = "qsv sqlp", engine = "Polars" }`. A
+  cell whose command contains it is labelled `SQL (Polars)` and marked in
+  the heatmap. A tool that is mostly SQL through another engine gets an
+  entry of its own (`qsv-sqlp`, `zsv-sql`).
 - `env`: environment variables for every run
 - `known_wrong`: task IDs where the tool itself gives a wrong answer (a
   documented bug). They are still reported as wrong; CI accepts them.
