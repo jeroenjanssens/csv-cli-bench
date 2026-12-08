@@ -62,7 +62,7 @@ const BAD = new Set(["wrong", "error", "timeout", "oom"]);
 // INDEX: the machines and their runs (data.json). D: the run of the chosen machine.
 let INDEX, D, cellIndex, toolsById, tasksById, sizes, dataTasks;
 const runs = new Map();  // file -> Promise of the run's data
-const state = {view: "overview", arg: null, machine: null, size: null, mode: "multi", metric: "wall", kinds: null, relSelected: false, hl: null};
+const state = {view: "overview", arg: null, machine: null, size: null, mode: "multi", metric: "wall", kinds: null, relSelected: false, dotLabels: true, hl: null};
 
 function readHash() {
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
@@ -471,7 +471,7 @@ function viewTask() {
     const rows = ok.map((c) => ({...c, label: toolsById.get(c.tool).label, v: value(c)}));
     chart = Plot.plot({
       width: Math.min(1100, view.clientWidth - 40), height: 40 + 26 * ok.length,
-      marginLeft: 120, marginRight: 150, style: {fontSize: "12px", background: "transparent"},
+      marginLeft: 120, marginRight: state.dotLabels ? 180 : 40, style: {fontSize: "12px", background: "transparent"},
       x: {type: "log", label: `${m.label} (log scale) →`, grid: true, tickFormat: (d) => m.fmt(d),
         ticks: logTicks(d3.min(rows, (d) => m.ci ? Math.min(d.ci_lo, d.min) : d.v), d3.max(rows, (d) => m.ci ? Math.max(d.ci_hi, d.max) : d.v))},
       y: {domain: order, label: null},
@@ -479,7 +479,7 @@ function viewTask() {
         m.ci ? Plot.dot(pts, {x: "v", y: "label", r: 1.6, fill: "currentColor", fillOpacity: 0.22}) : null,
         m.ci ? Plot.ruleY(rows, {y: "label", x1: "ci_lo", x2: "ci_hi", stroke: css("--accent"), strokeWidth: 3, strokeLinecap: "round"}) : null,
         Plot.dot(rows, {x: "v", y: "label", r: 4.5, fill: css("--accent"), stroke: css("--surface"), strokeWidth: 1.5}),
-        Plot.text(rows, {x: (d) => m.ci ? Math.max(d.ci_hi, d.v) : d.v, y: "label", text: (d) => `${m.fmt(d.v)} · ${plural(d.n, "run")}${d.ci_exact ? "" : "*"}`, dx: 8, textAnchor: "start", fill: "currentColor"}),
+        state.dotLabels ? Plot.text(rows, {x: (d) => m.ci ? Math.max(d.ci_hi, d.v) : d.v, y: "label", text: (d) => `${m.fmt(d.v)} · ${plural(d.n, "run")}${d.ci_exact ? "" : "*"}`, dx: 38, textAnchor: "start", fill: "currentColor"}) : null,
         Plot.tip(rows, Plot.pointerY({x: "v", y: "label", title: (d) =>
           `${d.label}: ${m.fmt(d.v)} (${fmtRatio(ratio(d))}× the fastest)` +
           (m.ci ? `\n95% CI ${fmtTime(d.ci_lo)} – ${fmtTime(d.ci_hi)}, ${plural(d.n, "run")}` : "")})),
@@ -498,7 +498,8 @@ function viewTask() {
     .map((c) => ({tool: t.id, label: t.label, size: c.size, v: value(c)})));
   const hl = state.hl && toolsById.has(state.hl) ? state.hl : ok[0]?.tool;
   const hlSel = h("select", {"aria-label": "Highlight a tool", onchange: (e) => { state.hl = e.target.value; render(); }},
-    D.tools.map((t) => h("option", {value: t.id, selected: t.id === hl}, t.label)));
+    [...D.tools].sort((a, b) => a.label.localeCompare(b.label, "en", {sensitivity: "base"}))
+      .map((t) => h("option", {value: t.id, selected: t.id === hl}, t.label)));
   const scaling = id === "t00_one" ? null : Plot.plot({
     width: Math.min(1100, view.clientWidth - 40), height: 380, marginLeft: 70, marginRight: 120,
     style: {fontSize: "12px", background: "transparent"},
@@ -531,6 +532,8 @@ function viewTask() {
       m.ci ? h("p", {class: "muted"}, "Dot: median of all timed runs, from all rounds (their number is next to it). Bar: its 95% confidence interval; ",
         "* = fewer than 6 runs, so the bar is their range. Faint dots: every individual run. ",
         h("a", {href: link("about")}, "How often each command runs")) : null,
+      ok.length ? h("label", {class: "toggle"}, h("input", {type: "checkbox", checked: state.dotLabels,
+        onchange: (e) => { state.dotLabels = e.target.checked; render(); }}), " Show the time and number of runs next to each tool") : null,
       h("figure", {class: "plot"}, chart), failed ? h("h3", {}, "Not timed") : null, failed),
     scaling ? h("div", {class: "card"}, h("h2", {}, "How it grows with the number of rows"),
       h("p", {}, "Highlight ", hlSel, h("span", {class: "muted"}, " (the other tools in gray; hover for names)")),
