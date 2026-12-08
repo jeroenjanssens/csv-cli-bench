@@ -389,7 +389,8 @@ function viewOverview() {
       h("h2", {}, "Ranking"),
       h("p", {class: "muted"}, `Ranked by the geometric mean of each tool's time relative to ${relSelected() ? "the fastest of the selected tools" : "the fastest tool"}, per task, `,
         "over the tasks the tool solves. A tool that solves few tasks can rank high: read the ranking together with ",
-        h("em", {}, "Tasks solved"), ". Startup is the time to print the value 1, which dominates at small sizes. ",
+        h("em", {}, "Tasks solved"), ". ", h("a", {href: link("about", "faq")}, "Why doesn't the first tool show 1.0×?"),
+        " Startup is the time to print the value 1, which dominates at small sizes. ",
         "Messy CSV: quirks (of 8) for which every supported task was answered correctly."),
       chips, table),
     h("div", {class: "card"},
@@ -725,6 +726,65 @@ function runsCard(m) {
     h("p", {class: "muted"}, "Cells that failed validation, or were skipped, are not timed and not counted here."));
 }
 
+// Frequently asked questions. The first answer uses the numbers of the current scenario.
+function faqCard() {
+  const tools = ranked(D.tools), top = tools[0], s = toolScore(top.id);
+  const solved = dataTasks.filter((t) => ratio(cell(top.id, t.id)));
+  const fastestOn = solved.filter((t) => ratio(cell(top.id, t.id)) === 1).length;
+  const worst = solved.map((t) => ({t, r: ratio(cell(top.id, t.id))})).sort((a, b) => b.r - a.r)[0];
+  const second = tools[1] ? toolScore(tools[1].id) : null;
+  const scen = `at ${fmtRows(state.size)} rows, ${state.mode === "multi" ? "default threads" : "one thread"}, ${METRICS[state.metric].label.toLowerCase()}`;
+  const qa = [
+    ["Why doesn't the first tool in the ranking show 1.0×?",
+      [`Because its number is not "times slower than the first tool". For every task, each tool is compared with the fastest tool `,
+       `for that task, and the ranking is the geometric mean of those ratios over the tasks the tool solves. A tool only gets 1.0× `,
+       `if it is the fastest at every task it does, and none is.`],
+      s.gm ? [`Right now (${scen}): ${top.label} ranks first with ${fmtRatio(s.gm)}×. It is the fastest at ${fastestOn} of the `,
+       `${solved.length} tasks it solves; further from the fastest at others`,
+       worst && worst.r > 1 ? ` (most at ${worst.t.short}: ${fmtRatio(worst.r)}× the fastest tool for it)` : "", `. `,
+       second && second.gm ? `${tools[1].label} comes second with ${fmtRatio(second.gm)}×. ` : "",
+       `So read ${fmtRatio(s.gm)}× as "on average ${Math.round((s.gm - 1) * 100)}% slower than the best tool for each job".`] : null],
+    ["What does a number in the heatmap mean?",
+      [`How many times slower the tool is than the fastest tool for that task, at the chosen size, threads and metric: 1.0 is the fastest. `,
+       `Hover over a cell for the time itself, its confidence interval, the number of runs and the exact command. On the overview, `,
+       `"Compare with the fastest of the selected tools" makes 1.0 the fastest of the kinds you selected instead.`]],
+    ["Why a geometric mean, and not an average of times?",
+      [`Tasks take very different times, so an average of times would mostly measure the slowest tasks. Ratios put every task on `,
+       `the same footing, and the geometric mean is the average that fits ratios: being 2× slower on one task and 2× faster on `,
+       `another cancels out, and one extreme task doesn't dominate.`]],
+    ["Why can a tool that solves few tasks rank high?",
+      [`The ranking only averages over the tasks a tool solves. A tool that does a few simple tasks very fast can rank above a tool `,
+       `that does everything. That's why the ranking shows "Tasks solved" next to it: read them together.`]],
+    ["What does \"not supported\" mean?",
+      [`The tool has no idiomatic way to do the task: nothing its documentation would suggest, without help from another program. `,
+       `Every such case has been checked, and a tool's notes say why where it isn't obvious (AWK has no sort, xsv has no `,
+       `expressions, and so on). Implementations by the tools' authors are welcome.`]],
+    ["What does the corner mark in a heatmap cell mean?",
+      [`The cell runs SQL through the tool, with another engine than the tool's own commands: qsv's sqlp (Polars), csvkit's csvsql `,
+       `(SQLite), sq's sql (SQLite). Every cell's interface is in its tooltip, and in the command tables.`]],
+    ["Why are some answers wrong?",
+      [`Every command's output is checked against a reference before anything is timed; a wrong answer gets no time. Most are tools `,
+       `that don't parse CSV quoting, on the messy files, or real bugs (see Correctness and each tool's notes). Some are behaviours: `,
+       `DataFusion with several threads returns 10 rows for "head", but not the first 10 of the file.`]],
+    ["Why are the smallest sizes so different from the largest?",
+      [`At 100 or 1K rows, starting the tool takes most of the time: Return 1 shows that cost alone. Engines that start slowly but `,
+       `process fast only show their strength on large files. Use the Rows menu, and the "How it grows" charts on the task pages.`]],
+    ["What does \"one thread\" mean?",
+      [`Multi-threaded tools also run pinned to one CPU (a performance core), with their own thread setting at 1. The difference `,
+       `with default threads shows how much a tool gains from more cores. Single-threaded tools run only once.`]],
+    ["Is a GPU used?",
+      [`No. Every tool runs on the CPU: none of these command-line tools uses a GPU (Polars has a GPU engine, but only from `,
+       `Python), and the container has no access to one, even on a machine that has one.`]],
+    ["Can I compare machines?",
+      [`Each machine is its own run, with its own versions, settings and limits. Compare tools within a machine; across machines, `,
+       `look at whether the conclusions hold, not at the numbers.`]],
+  ];
+  const open = state.arg === "faq";
+  return h("div", {class: "card", id: "faq"}, h("h2", {}, "Frequently asked questions"),
+    qa.map(([q, ...ps], i) => h("details", {class: "faq", open: open && i === 0},
+      h("summary", {}, q), ps.filter(Boolean).map((p) => h("p", {}, p)))));
+}
+
 function viewAbout() {
   const m = D.meta;
   const rows = [
@@ -755,6 +815,7 @@ function viewAbout() {
         h("li", {}, `Limits: ${m.timeout ? `${m.timeout / 60} minutes` : "a timeout"} and ${m.memory_limit && m.memory_limit !== "max" ? fmtBytes(+m.memory_limit) : "no memory limit"} per run, no swap.`)),
         h("p", {}, h("a", {href: `${m.repo}/blob/main/report/methodology.qmd`}, "The full methodology"), " · ",
           h("a", {href: `${m.repo}/blob/main/PLAN.md`}, "design notes and findings")))),
+    faqCard(),
     runsCard(m),
     machineCard(D.machine, m),
     h("div", {class: "card"}, h("h2", {}, "Reproduce it"),
@@ -788,8 +849,16 @@ async function main() {
     await loadRun();
     render();
     if (v !== state.view) scrollTo(0, 0);
+    toFaq();
   });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
   stickyScenario();
+  toFaq();
+}
+// #/about/faq: scroll to the questions, below the sticky bars.
+function toFaq() {
+  if (state.view !== "about" || state.arg !== "faq") return;
+  const el = $("#faq"), bar = $(".scenario");
+  if (el) scrollTo(0, el.getBoundingClientRect().top + scrollY - bar.getBoundingClientRect().bottom - 12);
 }
 main().catch((e) => { view.replaceChildren(h("p", {}, `Could not load the results: ${e.message}`)); console.error(e); });
