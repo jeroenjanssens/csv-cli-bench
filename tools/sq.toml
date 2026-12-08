@@ -20,7 +20,9 @@ env = { GOMAXPROCS = "1" }
 # No regex: SLQ has no regex operator and the SQLite underneath no REGEXP.
 # Joins need two sources, so they are added to a fresh config first. Both are
 # CSV sources with a table named `data`, and sq 0.56 then refers to a table
-# `data_2` that doesn't exist: the join fails (a bug in sq).
+# `data_2` that doesn't exist: the join fails (a bug in sq). Explicit table
+# aliases, which sq's docs say prevent the rename (`@d.data:a | join(@l.data:b,
+# .a.key == .b.key)`), fail the same way in 0.56.0: "no such column: b.label".
 known_wrong = ["t16_join_small", "t17_join_large"]
 
 [tasks]
