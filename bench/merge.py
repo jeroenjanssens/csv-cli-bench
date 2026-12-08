@@ -5,6 +5,7 @@ without redoing everything. The hyperfine files are copied over, and the
 run's env.json records what was replaced, from which run, and when.
 
 Usage: python -m bench.merge results/<user>/<machine>/<main> results/<user>/<machine>/<other> --tools frawk
+       [--tasks t09_sort_num t10_sort_multi]   (only these tasks of those tools; default: all)
 """
 
 from __future__ import annotations
@@ -24,16 +25,21 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("main", type=Path)
     ap.add_argument("other", type=Path)
     ap.add_argument("--tools", nargs="+", required=True)
+    ap.add_argument("--tasks", nargs="+", help="replace only these tasks of the tools (default: every task)")
     args = ap.parse_args(argv)
     tools = set(args.tools)
+    tasks = set(args.tasks) if args.tasks else None
+
+    def replaced(c: dict) -> bool:
+        return c["tool"] in tools and (tasks is None or c["task"] in tasks)
 
     def read(run: Path) -> list[dict]:
         return [json.loads(line) for line in (run / "cells.jsonl").read_text().splitlines()]
 
-    kept = [c for c in read(args.main) if c["tool"] not in tools]
-    new = [c for c in read(args.other) if c["tool"] in tools]
+    kept = [c for c in read(args.main) if not replaced(c)]
+    new = [c for c in read(args.other) if replaced(c)]
     if not new:
-        sys.exit(f"no cells for {', '.join(sorted(tools))} in {args.other}")
+        sys.exit(f"no cells for {', '.join(sorted(tools))}{' ' + ', '.join(sorted(tasks)) if tasks else ''} in {args.other}")
     for c in new:
         moved = []
         for rel in c["runs"]:
@@ -51,6 +57,7 @@ def main(argv: list[str] | None = None) -> int:
     other_env = json.loads((args.other / "env.json").read_text())
     env.setdefault("merged", []).append({
         "tools": sorted(tools),
+        **({"tasks": sorted(tasks)} if tasks else {}),
         "from": args.other.name,
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "image": other_env.get("image"),
@@ -60,7 +67,8 @@ def main(argv: list[str] | None = None) -> int:
         env.setdefault("tools", {})[t] = other_env.get("tools", {}).get(t)
     env_path.write_text(json.dumps(env, indent=2) + "\n")
     collect(args.main)
-    print(f"replaced {len(new)} cells for {', '.join(sorted(tools))}", file=sys.stderr)
+    print(f"replaced {len(new)} cells for {', '.join(sorted(tools))}{' (' + ', '.join(sorted(tasks)) + ')' if tasks else ''}",
+          file=sys.stderr)
     return 0
 
 

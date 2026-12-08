@@ -662,3 +662,12 @@ gets exactly that image. A rebuild of the same Dockerfile is close but not
 identical (the openssl change of 2026-12-07 showed how), so the published
 results point at the image they used.
 
+**GNU Awk sorts (2026-12-08):** POSIX AWK has no sort, but GNU Awk does, so
+it now has t09-t11 (PROCINFO["sorted_in"]). The full run on the benchmark
+machine started before that and has them as unsupported. To do when it
+ends: rerun only those cells with the same settings (`just bench --sizes
+<all> --rounds 3 --large-rounds 3 --tools gawk --tasks t09_sort_num
+t10_sort_multi t11_topn`, quiet machine, BENCH_MEMORY=48g) and merge them
+in (`just merge MAIN RERUN --tools gawk --tasks t09_sort_num t10_sort_multi
+t11_topn`; `--tasks` is new, so the other gawk cells stay).
+
