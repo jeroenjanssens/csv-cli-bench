@@ -8,7 +8,11 @@ interface = "SQL (DataFusion)"
 [single]
 env = { DATAFUSION_EXECUTION_TARGET_PARTITIONS = "1" }
 
-# Files are queried by path.
+# Files are queried by path. With several threads, DataFusion reads a large
+# file in ranges, in parallel, and `LIMIT 10` without ORDER BY returns
+# whichever rows come first, not the first rows of the file: t02 (head) is
+# wrong from 100K rows on with default threads, and right with one thread.
+# SQL allows it; DuckDB and Polars keep the file's order by default.
 
 [tasks]
 t00_one = '''datafusion-cli --quiet --format csv --command "SELECT 1 AS one"'''
