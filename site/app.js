@@ -37,7 +37,7 @@ function fmtTime(s) {
 function fmtBytes(b) {
   if (!isFinite(b)) return "";
   const mib = b / 1048576;
-  return mib < 1024 ? `${mib.toPrecision(3)} MiB` : `${(mib / 1024).toPrecision(3)} GiB`;
+  return mib < 1024 ? `${mib.toPrecision(3)} MiB` : mib < 1048576 ? `${(mib / 1024).toPrecision(3)} GiB` : `${(mib / 1048576).toPrecision(3)} TiB`;
 }
 const fmtRows = (n) => n >= 1e6 ? `${n / 1e6}M` : n >= 1e3 ? `${n / 1e3}K` : `${n}`;
 const fmtRatio = (r) => r < 10 ? r.toFixed(1) : r < 1000 ? r.toFixed(0) : d3.format(".2s")(r).replace("k", "K");
@@ -154,6 +154,13 @@ function inkOn(bg) {
   return l < 0.55 ? "#ffffff" : "#0b0b0b";
 }
 
+// ---- interface: how a cell talks to its tool ------------------------------------------------
+// A cell runs another engine than the tool's own commands (qsv's sqlp, csvkit's csvsql, ...).
+const otherEngine = (c) => !!(c && c.interface && toolsById.get(c.tool)?.interface && c.interface !== toolsById.get(c.tool).interface);
+// Whether a tool's cells in this run use its SQL subcommand at all (not only whether it has one).
+const usesSql = (t) => !!t.sql && D.cells.some((c) => c.tool === t.id && c.command && otherEngine(c));
+const toolInterface = (t) => usesSql(t) ? `${t.interface}, and SQL (${t.sql.engine}) through ${t.sql.command.split(" ").filter((w) => !w.startsWith("-")).slice(0, 2).join(" ")}` : t.interface;
+
 // ---- tooltip ---------------------------------------------------------------------------
 function showTip(evt, nodes) {
   tip.replaceChildren(...nodes);
@@ -176,6 +183,7 @@ function cellTip(c) {
   } else {
     nodes.push(h("div", {class: "v"}, c.status), c.detail ? h("div", {class: "k"}, c.detail.slice(0, 300)) : null);
   }
+  if (c.interface) nodes.push(h("div", {class: "k"}, `Interface: ${c.interface}${otherEngine(c) ? " (not the tool's own commands)" : ""}`));
   if (c.command) nodes.push(h("code", {}, c.command));
   return nodes;
 }
@@ -273,7 +281,7 @@ function renderScenario() {
     }
   }
   if (sel.dataset.run !== D.entry.file) {  // the sizes of this machine's run
-    sel.replaceChildren(...sizes.map((s) => h("option", {value: s}, `${s.toLocaleString("en-US")}`)));
+    sel.replaceChildren(...sizes.map((s) => h("option", {value: s}, fmtRows(s))));
     sel.dataset.run = D.entry.file;
   }
   msel.value = state.machine;
@@ -281,10 +289,15 @@ function renderScenario() {
   document.querySelector(`input[name=mode][value=${state.mode}]`).checked = true;
   document.querySelector(`input[name=metric][value=${state.metric}]`).checked = true;
   $("#download").href = D.entry.file;
+  const planned = D.meta.sizes_planned || [];
+  const pending = planned.filter((z) => !sizes.includes(z));
+  $("#banner").replaceChildren(h("strong", {}, pending.length ? "A run in progress. " : "Preliminary results. "),
+    pending.length ? `Sizes up to ${fmtRows(sizes.at(-1))} rows are done; ${pending.map(fmtRows).join(", ")} rows are still to come. ` : "",
+    "Please don't quote these numbers as final.");
   const m = D.meta;
   $("#setup").replaceChildren(
     `${machineSummary(D.machine)} · `,
-    `${m.hyperfine} · ${plural(m.rounds, "round")} · ${(m.started || "").slice(0, 10)} · image `,
+    `${m.hyperfine} · ${plural(m.rounds, "round")}${m.schedule?.large && m.schedule.large_rounds !== m.rounds && sizes.some((z) => z >= m.schedule.large) ? ` (${m.schedule.large_rounds} from ${fmtRows(m.schedule.large)} rows)` : ""} · ${(m.started || "").slice(0, 10)} · image `,
     h("code", {}, (m.image || "").replace("sha256:", "").slice(0, 12)), " · ",
     h("a", {href: link("about")}, "full setup"));
   document.querySelectorAll(".top nav a").forEach((a) => {
@@ -316,6 +329,7 @@ function viewOverview() {
     {id: "rank", label: "#", num: true},
     {id: "tool", label: "Tool", sort: (t) => t.label},
     {id: "kind", label: "Kind", sort: (t) => t.kind},
+    {id: "interface", label: "Interface", sort: (t) => toolInterface(t)},
     {id: "score", label: "Times slower than the fastest (geometric mean)", sort: (t) => toolScore(t.id).gm ?? Infinity},
     {id: "solved", label: "Tasks solved", sort: (t) => -coverage(t.id).ok},
     {id: "startup", label: "Startup", num: true, sort: (t) => value(cell(t.id, "t00_one", sizes[0], "multi")) ?? Infinity},
@@ -340,6 +354,7 @@ function viewOverview() {
         h("td", {}, h("a", {href: link("tool", t.id)}, t.label),
           t.url ? h("a", {href: t.url, class: "ext", title: `${t.label} website`, "aria-label": `${t.label} website`}, "↗") : null),
         h("td", {class: "muted"}, t.kind),
+        h("td", {class: "muted", title: toolInterface(t)}, usesSql(t) ? `${t.interface} + SQL` : t.interface),
         h("td", {}, s.gm ? h("div", {class: "barcell"},
           h("span", {style: "min-width:3.2rem;text-align:right"}, `${fmtRatio(s.gm)}×`),
           h("span", {class: "bar-track"}, h("span", {class: "bar", style: `width:${w}%`})),
@@ -359,7 +374,7 @@ function viewOverview() {
   view.replaceChildren(
     h("h1", {}, "Command-line tools for CSV, benchmarked"),
     h("p", {class: "lede"}, `${D.tools.length} tools, ${dataTasks.length + 1} tasks, from ${fmtRows(sizes[0])} to ${fmtRows(sizes.at(-1))} rows. `,
-      `Every answer is validated before it is timed. Showing ${m.label.toLowerCase()} at ${state.size.toLocaleString("en-US")} rows, `,
+      `Every answer is validated before it is timed. Showing ${m.label.toLowerCase()} at ${fmtRows(state.size)} rows, `,
       state.mode === "multi" ? "default threads." : "one thread."),
     h("div", {class: "card"},
       h("h2", {}, "Ranking"),
@@ -382,13 +397,14 @@ function heatLegend() {
     h("span", {}, h("span", {class: "swatch", style: "background:var(--empty)"}), "– not supported"),
     h("span", {}, h("span", {class: "swatch", style: "background:color-mix(in srgb, var(--bad) 25%, var(--surface))"}), "✗ wrong, error or timeout"),
     h("span", {}, "· skipped (failed at a smaller size)"),
+    h("span", {}, h("span", {class: "swatch alt-swatch"}), "SQL through the tool (qsv sqlp, csvsql, sq sql), not its own commands"),
     h("span", {}, "Click a cell for the task, hover for the numbers and the command."));
 }
 
 function heatTable(tools) {
   const hi = 100;
   const head = h("tr", {}, h("th", {}), dataTasks.map((t) => h("th", {class: "task", scope: "col"},
-    h("a", {href: link("task", t.id)}, t.short))));
+    h("a", {href: link("task", t.id), class: "turn"}, t.short))));
   const rows = tools.map((t) => h("tr", {},
     h("th", {class: "tool", scope: "row"}, h("a", {href: link("tool", t.id)}, t.label)),
     dataTasks.map((k) => {
@@ -396,14 +412,14 @@ function heatTable(tools) {
       if (!c || c.status === "unsupported") return h("td", {class: "na", title: `${t.label}: ${k.short} not supported`}, "–");
       if (c.status !== "ok") {
         const skipped = c.status === "skipped";  // failed at a smaller size: not a new failure
-        const td = h("td", {class: skipped ? "na" : "bad", tabindex: 0}, skipped ? "·" : "✗");
+        const td = h("td", {class: `${skipped ? "na" : "bad"}${otherEngine(c) ? " alt" : ""}`, tabindex: 0}, skipped ? "·" : "✗");
         td.addEventListener("mousemove", (e) => showTip(e, cellTip(c)));
         td.addEventListener("mouseleave", hideTip);
         td.addEventListener("click", () => go("task", k.id));
         return td;
       }
       const r = ratio(c), bg = heatColor(r, hi);
-      const td = h("td", {style: `background:${bg};color:${inkOn(bg)}`, tabindex: 0}, fmtRatio(r));
+      const td = h("td", {style: `background:${bg};color:${inkOn(bg)}`, class: otherEngine(c) ? "alt" : null, tabindex: 0}, fmtRatio(r));
       td.addEventListener("mousemove", (e) => showTip(e, cellTip(c)));
       td.addEventListener("mouseleave", hideTip);
       td.addEventListener("click", () => go("task", k.id));
@@ -445,7 +461,7 @@ function viewTask() {
     const rows = ok.map((c) => ({...c, label: toolsById.get(c.tool).label, v: value(c)}));
     chart = Plot.plot({
       width: Math.min(1100, view.clientWidth - 40), height: 40 + 26 * ok.length,
-      marginLeft: 120, marginRight: 90, style: {fontSize: "12px", background: "transparent"},
+      marginLeft: 120, marginRight: 150, style: {fontSize: "12px", background: "transparent"},
       x: {type: "log", label: `${m.label} (log scale) →`, grid: true, tickFormat: (d) => m.fmt(d),
         ticks: logTicks(d3.min(rows, (d) => m.ci ? Math.min(d.ci_lo, d.min) : d.v), d3.max(rows, (d) => m.ci ? Math.max(d.ci_hi, d.max) : d.v))},
       y: {domain: order, label: null},
@@ -453,7 +469,7 @@ function viewTask() {
         m.ci ? Plot.dot(pts, {x: "v", y: "label", r: 1.6, fill: "currentColor", fillOpacity: 0.22}) : null,
         m.ci ? Plot.ruleY(rows, {y: "label", x1: "ci_lo", x2: "ci_hi", stroke: css("--accent"), strokeWidth: 3, strokeLinecap: "round"}) : null,
         Plot.dot(rows, {x: "v", y: "label", r: 4.5, fill: css("--accent"), stroke: css("--surface"), strokeWidth: 1.5}),
-        Plot.text(rows, {x: (d) => m.ci ? Math.max(d.ci_hi, d.v) : d.v, y: "label", text: (d) => m.fmt(d.v), dx: 8, textAnchor: "start", fill: "currentColor"}),
+        Plot.text(rows, {x: (d) => m.ci ? Math.max(d.ci_hi, d.v) : d.v, y: "label", text: (d) => `${m.fmt(d.v)} · ${plural(d.n, "run")}${d.ci_exact ? "" : "*"}`, dx: 8, textAnchor: "start", fill: "currentColor"}),
         Plot.tip(rows, Plot.pointerY({x: "v", y: "label", title: (d) =>
           `${d.label}: ${m.fmt(d.v)} (${fmtRatio(ratio(d))}× the fastest)` +
           (m.ci ? `\n95% CI ${fmtTime(d.ci_lo)} – ${fmtTime(d.ci_hi)}, ${plural(d.n, "run")}` : "")})),
@@ -491,17 +507,20 @@ function viewTask() {
 
   // The Rosetta Stone: every tool's command.
   const cmds = h("table", {class: "data"},
-    h("thead", {}, h("tr", {}, h("th", {}, "Tool"), h("th", {}, "Command"))),
+    h("thead", {}, h("tr", {}, h("th", {}, "Tool"), h("th", {}, "Interface"), h("th", {}, "Command"))),
     h("tbody", {}, [...D.tools].sort((a, b) => a.label.localeCompare(b.label, "en", {sensitivity: "base"})).map((t) => {
       const c = cell(t.id, id, size);
       return h("tr", {}, h("td", {}, h("a", {href: link("tool", t.id)}, t.label)),
+        h("td", {class: otherEngine(c) ? "" : "muted"}, c && c.command ? c.interface : ""),
         h("td", {class: "wrap"}, c && c.command ? h("span", {class: "cmd"}, c.command.replaceAll("/bench/data/", "")) : h("span", {class: "muted"}, "not supported")));
     })));
 
   view.replaceChildren(taskPicker(id), spec,
     h("div", {class: "card"},
-      h("h2", {}, `${ok.length} of ${D.tools.length} tools, at ${size.toLocaleString("en-US")} rows`),
-      m.ci ? h("p", {class: "muted"}, "Dot: median of all timed runs. Bar: its 95% confidence interval. Faint dots: every individual run.") : null,
+      h("h2", {}, `${ok.length} of ${D.tools.length} tools, at ${fmtRows(size)} rows`),
+      m.ci ? h("p", {class: "muted"}, "Dot: median of all timed runs, from all rounds (their number is next to it). Bar: its 95% confidence interval; ",
+        "* = fewer than 6 runs, so the bar is their range. Faint dots: every individual run. ",
+        h("a", {href: link("about")}, "How often each command runs")) : null,
       h("figure", {class: "plot"}, chart), failed ? h("h3", {}, "Not timed") : null, failed),
     scaling ? h("div", {class: "card"}, h("h2", {}, "How it grows with the number of rows"),
       h("p", {}, "Highlight ", hlSel, h("span", {class: "muted"}, " (the other tools in gray; hover for names)")),
@@ -526,10 +545,10 @@ function viewTool() {
 
   const header = h("div", {class: "card"},
     h("h1", {}, t.label, h("span", {class: "tag"}, t.kind), t.multithreaded ? h("span", {class: "tag"}, "multi-threaded") : null),
-    h("p", {class: "muted"}, `Version ${t.version}`, " · ", t.url ? h("a", {href: t.url}, t.url) : null),
+    h("p", {class: "muted"}, `Version ${t.version}`, " · ", `Interface: ${toolInterface(t)}`, " · ", t.url ? h("a", {href: t.url}, t.url) : null),
     t.version_output ? h("details", {}, h("summary", {}, "What the tool reports about itself"),
       h("pre", {class: "sql"}, t.version_output)) : null,
-    h("p", {}, `At ${state.size.toLocaleString("en-US")} rows: solves ${cov.ok} of ${dataTasks.length} tasks`,
+    h("p", {}, `At ${fmtRows(state.size)} rows: solves ${cov.ok} of ${dataTasks.length} tasks`,
       cov.bad ? `, fails ${cov.bad}` : "", s.gm ? `; ${fmtRatio(s.gm)}× the fastest tool on average (geometric mean).` : ".",
       ms.total ? ` Messy CSV: ${ms.pass} of ${ms.total} quirks handled.` : ""),
     t.notes ? h("div", {class: "notes"}, h("h3", {}, "Notes"), t.notes.split("\n\n").map((p) => h("p", {}, p))) : null);
@@ -537,7 +556,7 @@ function viewTool() {
   // Per task: every size, with the selected one in bold.
   const table = h("table", {class: "data"},
     h("thead", {}, h("tr", {}, h("th", {}, "Task"), sizes.map((sz) => h("th", {class: "num"}, `${fmtRows(sz)} rows`)),
-      h("th", {class: "num"}, "× fastest"), h("th", {}, "Command"))),
+      h("th", {class: "num"}, "× fastest"), h("th", {}, "Interface"), h("th", {}, "Command"))),
     h("tbody", {}, D.tasks.map((k) => {
       const cur = cell(id, k.id);
       return h("tr", {},
@@ -556,6 +575,7 @@ function viewTool() {
           return td;
         }),
         h("td", {class: "num"}, cur && cur.status === "ok" ? `${fmtRatio(ratio(cur))}×` : ""),
+        h("td", {class: otherEngine(cur) ? "" : "muted"}, cur && cur.command ? cur.interface : ""),
         h("td", {class: "wrap"}, cur && cur.command ? h("span", {class: "cmd"}, cur.command.replaceAll("/bench/data/", "")) : null));
     })));
 
@@ -567,7 +587,7 @@ function viewTool() {
       .map((r) => ({task: r.k.short, multi: r.a.median, single: r.b.median}));
     if (rows.length) {
       threads = h("div", {class: "card"}, h("h2", {}, "Default threads vs one thread"),
-        h("p", {class: "muted"}, `Wall-clock time at ${state.size.toLocaleString("en-US")} rows. Filled: default threads. Open: pinned to one CPU, with the tool's own thread setting.`),
+        h("p", {class: "muted"}, `Wall-clock time at ${fmtRows(state.size)} rows. Filled: default threads. Open: pinned to one CPU, with the tool's own thread setting.`),
         h("figure", {class: "plot"}, Plot.plot({
           width: Math.min(1000, view.clientWidth - 40), height: 40 + 24 * rows.length, marginLeft: 150, marginRight: 60,
           style: {fontSize: "12px", background: "transparent"},
@@ -616,7 +636,7 @@ function viewCorrectness() {
   const score = (tool) => quirkOrder.filter((q) => (by.get(tool)?.get(q) || []).some((m) => BAD.has(m.status))).length;
   const mtools = [...by.keys()].sort((a, b) => score(b) - score(a) || d3.ascending(toolsById.get(a)?.label, toolsById.get(b)?.label));
   const matrix = h("table", {class: "heat matrix"},
-    h("thead", {}, h("tr", {}, h("th", {}), quirkOrder.map((q) => h("th", {class: "task", scope: "col", title: D.quirks[q] || q}, q.replaceAll("_", " "))))),
+    h("thead", {}, h("tr", {}, h("th", {}), quirkOrder.map((q) => h("th", {class: "task", scope: "col", title: D.quirks[q] || q}, h("span", {class: "turn"}, q.replaceAll("_", " ")))))),
     h("tbody", {}, mtools.map((tool) => h("tr", {},
       h("th", {class: "tool", scope: "row"}, h("a", {href: link("tool", tool)}, toolsById.get(tool)?.label || tool)),
       quirkOrder.map((q) => {
@@ -637,7 +657,7 @@ function viewCorrectness() {
     h("p", {class: "lede"}, "Before anything is timed, every command runs once and its output is compared, value by value, ",
       "with a reference answer computed in DuckDB and cross-checked with an independent Polars implementation. ",
       "Numbers compare as numbers (relative tolerance 10⁻⁹; means need 5 significant digits), and missing values are never zero."),
-    h("div", {class: "card"}, h("h2", {}, `Validation at ${state.size.toLocaleString("en-US")} rows`),
+    h("div", {class: "card"}, h("h2", {}, `Validation at ${fmtRows(state.size)} rows`),
       h("p", {class: "muted"}, "Skipped: failed or would exceed the time limit at a smaller size."), valTable),
     h("div", {class: "card"}, h("h2", {}, "Messy CSV"),
       h("p", {}, "The benchmark data is deliberately clean, so that tools that don't understand CSV can take part. ",
@@ -648,6 +668,52 @@ function viewCorrectness() {
         h("span", {}, h("span", {class: "swatch", style: "background:var(--bad)"}), "✗ at least one wrong answer or error")),
       matrix,
       h("dl", {class: "meta", style: "margin-top:1rem"}, quirkOrder.flatMap((q) => [h("dt", {}, q.replaceAll("_", " ")), h("dd", {}, D.quirks[q] || "")]))));
+}
+
+// How often each command runs: the rule (from the run's settings) and what each size actually got.
+function runsCard(m) {
+  const s = m.schedule || {};
+  const timed = D.cells.filter((c) => c.status === "ok" && c.n);
+  const bySize = d3.group(timed, (c) => c.size);
+  const rows = [...bySize].sort((a, b) => a[0] - b[0]).map(([size, cs]) => {
+    const ns = cs.map((c) => c.n);
+    return h("tr", {},
+      h("td", {class: "num"}, size === sizes[0] && cs.some((c) => c.task === "t00_one") ? `${fmtRows(size)} (and Return 1)` : fmtRows(size)),
+      h("td", {class: "num"}, cs.length.toLocaleString("en-US")),
+      h("td", {class: "num"}, d3.max(cs, (c) => c.rounds)),
+      h("td", {class: "num"}, d3.sum(ns).toLocaleString("en-US")),
+      h("td", {class: "num"}, d3.median(ns)),
+      h("td", {class: "num"}, d3.min(ns)),
+      h("td", {class: "num"}, cs.filter((c) => !c.ci_exact).length || "–"));
+  });
+  const fmtS = (x) => (x === undefined || x === null ? "?" : `${x} s`);
+  const rule = s.max_runs ? h("table", {class: "data"},
+    h("thead", {}, h("tr", {}, ["One run takes", "Warmup runs (not timed)", "Timed runs per round"].map((t) => h("th", {}, t)))),
+    h("tbody", {},
+      h("tr", {}, h("td", {}, "under 1 s"), h("td", {}, "3"),
+        h("td", {}, Math.max(10, s.min_runs) >= s.max_runs ? `${s.max_runs}`
+          : `${Math.max(10, s.min_runs)} to ${s.max_runs}: hyperfine aims for about 3 s, so very fast commands get ${s.max_runs}`)),
+      h("tr", {}, h("td", {}, `1 to ${fmtS(s.slow)}`), h("td", {}, `1 (none over ${fmtS(s.no_warmup)})`),
+        h("td", {}, `${fmtS(s.cell_budget)} divided by the time of one run, at least ${s.min_runs} and at most ${s.max_runs}`)),
+      h("tr", {}, h("td", {}, `over ${fmtS(s.slow)}`), h("td", {}, "none"), h("td", {}, "1")))) : null;
+  const large = s.large && s.large_rounds !== undefined && s.large_rounds !== m.rounds && sizes.some((z) => z >= s.large)
+    ? ` From ${fmtRows(s.large)} rows on: ${plural(s.large_rounds, "round")}.` : "";
+  return h("div", {class: "card"}, h("h2", {}, "How often each command runs"),
+    h("p", {}, "A ", h("em", {}, "cell"), " is one tool doing one task, at one size, with default threads or one thread. ",
+      "A ", h("em", {}, "round"), " is one pass over every cell of a size, in a newly shuffled order. In each round, hyperfine ",
+      "first runs the command a few times without timing it (warmup: the file is then in the page cache), and then times it ",
+      `several times in a row. This run has ${plural(m.rounds, "round")} per size.${large} Rounds of the same size are hours apart, `,
+      "so slow drift (heat, background work) spreads over all tools instead of landing on a few."),
+    h("p", {}, "How many timed runs a cell gets per round follows from how long its validation run took:"),
+    rule,
+    h("p", {}, "Every number on this site is the median of all of a cell's timed runs, from all rounds together. Its 95% confidence ",
+      "interval needs at least 6 runs; a cell with fewer (the slowest commands at the largest sizes) shows the range of its runs ",
+      "instead, and says so. What this run got:"),
+    h("table", {class: "data"},
+      h("thead", {}, h("tr", {}, ["Rows", "Timed cells", "Rounds", "Timed runs", "Per cell, median", "Per cell, fewest", "Range only (< 6 runs)"]
+        .map((t) => h("th", {class: "num"}, t)))),
+      h("tbody", {}, rows)),
+    h("p", {class: "muted"}, "Cells that failed validation, or were skipped, are not timed and not counted here."));
 }
 
 function viewAbout() {
@@ -674,12 +740,13 @@ function viewAbout() {
         h("li", {}, "Implementations are idiomatic. A task a tool can't do without another program is marked not supported."),
         h("li", {}, "Every answer is validated against a reference before it is timed; wrong answers get no time."),
         h("li", {}, "Timed with hyperfine, without a shell (unless the command is a pipeline). Output goes through a pipe. Warm file cache."),
-        h("li", {}, "The order of all commands is shuffled, and the schedule repeats for several rounds."),
+        h("li", {}, "The order of all commands is shuffled, and the schedule repeats for several rounds (see below)."),
         h("li", {}, "Medians of all runs with 95% confidence intervals (order statistics; at least 6 runs). Rankings use geometric means of ratios."),
         h("li", {}, "Multi-threaded tools also run on one thread: pinned to one CPU, plus the tool's own thread setting."),
         h("li", {}, `Limits: ${m.timeout ? `${m.timeout / 60} minutes` : "a timeout"} and ${m.memory_limit && m.memory_limit !== "max" ? fmtBytes(+m.memory_limit) : "no memory limit"} per run, no swap.`)),
         h("p", {}, h("a", {href: `${m.repo}/blob/main/report/methodology.qmd`}, "The full methodology"), " · ",
           h("a", {href: `${m.repo}/blob/main/PLAN.md`}, "design notes and findings")))),
+    runsCard(m),
     machineCard(D.machine, m),
     h("div", {class: "card"}, h("h2", {}, "Reproduce it"),
       h("p", {}, "Everything runs in one container image with every tool pinned. With Docker (or Podman) and ", h("code", {}, "just"), ":"),

@@ -117,7 +117,7 @@ def relative(cells: pl.DataFrame, env: dict, mode: str) -> ggplot:
                caption=caption(env))
         + bench_theme(mode)
         + theme(figure_size=(13, 1.8 + 0.42 * len(order)), panel_grid_major=element_blank(),
-                axis_line_x=element_blank(), axis_text_x=element_text(rotation=35, ha="right", size=8.5),
+                axis_line_x=element_blank(), axis_text_x=element_text(rotation=90, ha="center", va="top", size=8.5),
                 axis_text_y=element_text(color=ink["primary"], size=10))
     )
 

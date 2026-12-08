@@ -22,6 +22,7 @@ P(j <= B < k) >= 0.95 for B ~ Binomial(n, 1/2). With fewer than 6 runs no
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
@@ -41,6 +42,7 @@ KIND = {
     "duckdb": "SQL engine", "polars": "SQL engine", "clickhouse": "SQL engine", "datafusion": "SQL engine",
     "sqlite3": "SQL engine", "rush-sql": "SQL engine", "q": "SQL over CSV", "trdsql": "SQL over CSV",
     "csvq": "SQL over CSV", "sq": "SQL over CSV", "sqlite-utils": "SQL over CSV", "qsv-sqlp": "SQL engine",
+    "zsv-sql": "SQL over CSV",
     "csvkit": "CSV toolkit", "visidata": "CSV toolkit", "xsv": "CSV toolkit", "qsv": "CSV toolkit",
     "xan": "CSV toolkit", "zsv": "CSV toolkit", "csvtk": "CSV toolkit", "miller": "CSV toolkit",
     "gawk": "AWK", "mawk": "AWK", "bwk-awk": "AWK", "goawk": "AWK", "frawk": "AWK", "busybox-awk": "AWK",
@@ -90,7 +92,7 @@ def pinned_versions() -> dict[str, str]:
     for name, version in re.findall(r"uv tool install [^\n]*?([\w-]+)==([\w.]+)", df):
         out[name] = version
     if m := re.search(r"Tag v([\d.]+) = commit", df):
-        out["zsv"] = m.group(1)
+        out["zsv"] = out["zsv-sql"] = m.group(1)
     if m := re.search(r"rush@v([\d.]+)", df):
         out["rush-run-dplyr"] = out["rush-run-datatable"] = out["rush-sql"] = m.group(1)
     if "qsv" in out:
@@ -101,6 +103,14 @@ def pinned_versions() -> dict[str, str]:
 def short_version(full: str) -> str:
     m = re.search(r"\d+\.\d+(?:\.\d+)?(?:[-.]\d+)?(?: \d{8})?|\d{8}", full or "")
     return m.group(0) if m else (full or "").split("\n")[0][:30]
+
+
+def interface_of(spec: dict, command: str | None) -> str | None:
+    """How a cell talks to its tool: the tool's interface, or SQL when the command uses its SQL subcommand."""
+    sql = spec.get("sql")
+    if command and sql and sql["command"] in command:
+        return f"SQL ({sql['engine']})"
+    return spec.get("interface")
 
 
 def tool_notes(path: Path) -> str:
@@ -130,9 +140,12 @@ def build(run: Path) -> dict:
     for key, df in runs.group_by("tool", "task", "size", "mode"):
         per[tuple(key)] = df.sort("round", "run")
 
+    tool_dir = ROOT / "tools"
+    specs = {t: tomllib.loads((tool_dir / f"{t}.toml").read_text()) for t in {c["tool"] for c in cells}}
     out_cells = []
     for c in cells:
         rec = {k: c.get(k) for k in ("tool", "task", "size", "mode", "status", "detail", "command", "in_file_order")}
+        rec["interface"] = interface_of(specs[c["tool"]], c.get("command"))
         df = per.get((c["tool"], c["task"], c["size"], c["mode"]))
         if df is not None and len(df):
             wall = df["time_wall_clock"].to_list()
@@ -147,7 +160,6 @@ def build(run: Path) -> dict:
             )
         out_cells.append(rec)
 
-    tool_dir = ROOT / "tools"
     pins = pinned_versions()
     present = {c["tool"] for c in cells}
     tools = []
@@ -155,6 +167,7 @@ def build(run: Path) -> dict:
         spec = tomllib.loads((tool_dir / f"{t}.toml").read_text())
         tools.append({
             "id": t, "label": TOOL_LABEL.get(t, t), "kind": KIND.get(t, "Other"), "url": spec.get("url"),
+            "interface": spec.get("interface"), "sql": spec.get("sql"),
             "version": pins.get(t) or short_version(env.get("tools", {}).get(t, "")),
             "version_output": env.get("tools", {}).get(t, ""), "multithreaded": spec.get("multithreaded", False),
             "notes": tool_notes(tool_dir / f"{t}.toml"), "known_wrong": spec.get("known_wrong", []),
@@ -182,6 +195,11 @@ def build(run: Path) -> dict:
             "platform": env.get("platform"), "image": env.get("image"), "git": env.get("git"),
             "hyperfine": env.get("hyperfine"), "rounds": args.get("rounds"), "timeout": args.get("timeout"),
             "seed": args.get("seed"), "pinned_cpu": args.get("cpu"), "merged": env.get("merged", []),
+            # A run still in progress has fewer sizes than it planned.
+            "sizes_planned": sorted(args.get("sizes") or []),
+            # The timing schedule (bench/run.py), for the About page.
+            "schedule": {k: args.get(k) for k in ("min_runs", "max_runs", "cell_budget", "slow", "no_warmup",
+                                                  "large", "large_rounds", "single_up_to")},
             "messy_run": str(messy_dir.relative_to(ROOT)) if messy_dir else None,
             "repo": "https://github.com/jeroenjanssens/csv-cli-bench",
         },
@@ -195,6 +213,15 @@ def build(run: Path) -> dict:
         "messy": messy,
         "quirks": quirks,
     }
+
+
+def version_assets() -> None:
+    """Point index.html at style.css and app.js with a hash of their contents, so browsers fetch them again when they change."""
+    html = (SITE / "index.html").read_text()
+    for name in ("style.css", "app.js"):
+        digest = hashlib.sha256((SITE / name).read_bytes()).hexdigest()[:10]
+        html = re.sub(rf'"{re.escape(name)}(\?v=[0-9a-f]+)?"', f'"{name}?v={digest}"', html)
+    (SITE / "index.html").write_text(html)
 
 
 def published_runs(argv: list[str]) -> list[Path]:
@@ -239,6 +266,7 @@ def main(argv: list[str]) -> int:
         if d.is_dir() and not any(d.iterdir()):
             d.rmdir()
     (SITE / "data.json").write_text(json.dumps({"runs": index, "tasks": tasks}, separators=(",", ":"), allow_nan=False))
+    version_assets()
     print(f"wrote site/data.json ({len(index)} machines)", file=sys.stderr)
     return 0
 

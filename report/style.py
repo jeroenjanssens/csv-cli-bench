@@ -20,7 +20,7 @@ TOOL_ORDER = [
     "qsv", "xan", "clickhouse", "datafusion", "sqlite3", "zsv", "csvtk",
     "nushell", "trdsql", "q", "csvq", "frawk", "datamash",
     "sq", "visidata", "gnu-coreutils", "sqlite-utils", "powershell", "busybox-awk", "qsv-sqlp",
-    "rush-run-datatable",
+    "rush-run-datatable", "zsv-sql",
 ]
 TOOL_LABEL = {
     "duckdb": "DuckDB", "polars": "Polars CLI", "rush-sql": "rush sql", "csvkit": "csvkit",
@@ -32,7 +32,7 @@ TOOL_LABEL = {
     "q": "q", "csvq": "csvq", "frawk": "frawk", "datamash": "GNU datamash",
     "sq": "sq", "visidata": "VisiData", "gnu-coreutils": "Unix pipeline (GNU)", "sqlite-utils": "sqlite-utils",
     "powershell": "PowerShell", "busybox-awk": "BusyBox awk", "qsv-sqlp": "qsv sqlp",
-    "rush-run-datatable": "rush run data.table",
+    "rush-run-datatable": "rush run data.table", "zsv-sql": "zsv sql",
 }
 
 ACCENT = {"light": "#257de0", "dark": "#338ced"}

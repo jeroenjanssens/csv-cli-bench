@@ -147,7 +147,8 @@ td code, .cmd { font-family: var(--mono); font-size: .8rem; white-space: pre-wra
 
 .heat { border-collapse: separate; border-spacing: 2px; font-size: .78rem; }
 .heat th { font-weight: 500; color: var(--text-2); padding: 0 .3rem; }
-.heat th.task { writing-mode: vertical-rl; transform: rotate(180deg); text-align: left; height: 9.5rem; vertical-align: bottom; white-space: nowrap; }
+.heat th.task { height: 9.5rem; vertical-align: bottom; text-align: center; padding: 0 0 .35rem; }
+.heat th.task .turn { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
 .heat th.task a { color: var(--text-2); }
 .heat th.tool { text-align: right; white-space: nowrap; padding-right: .5rem; }
 .heat th.tool a { color: var(--text); }
@@ -155,6 +156,13 @@ td code, .cmd { font-family: var(--mono); font-size: .8rem; white-space: pre-wra
 .heat td.na { background: var(--empty); color: var(--text-2); cursor: default; }
 .heat td.bad { background: color-mix(in srgb, var(--bad) 18%, var(--surface)); color: var(--bad); font-weight: 600; }
 .heat td:focus-visible { outline: 2px solid var(--text); }
+/* A cell that runs SQL through the tool rather than its own commands: a corner mark. */
+.heat td.alt, .legend .alt-swatch { position: relative; }
+.heat td.alt::after, .legend .alt-swatch::after {
+  content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0;
+  border-style: solid; border-width: 0 7px 7px 0; border-color: transparent var(--text) transparent transparent; opacity: .75;
+}
+.legend .alt-swatch { background: var(--empty); }
 
 .legend { display: flex; flex-wrap: wrap; gap: 1.1rem; font-size: .82rem; color: var(--text-2); margin: .4rem 0 .6rem; align-items: center; }
 .legend .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: .3rem; }
