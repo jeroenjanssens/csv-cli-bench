@@ -62,7 +62,7 @@ const BAD = new Set(["wrong", "error", "timeout", "oom"]);
 // INDEX: the machines and their runs (data.json). D: the run of the chosen machine.
 let INDEX, D, cellIndex, toolsById, tasksById, sizes, dataTasks;
 const runs = new Map();  // file -> Promise of the run's data
-const state = {view: "overview", arg: null, machine: null, size: null, mode: "multi", metric: "wall", kinds: null, hl: null};
+const state = {view: "overview", arg: null, machine: null, size: null, mode: "multi", metric: "wall", kinds: null, relSelected: false, hl: null};
 
 function readHash() {
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
@@ -104,8 +104,13 @@ function cell(tool, task, size = state.size, mode = state.mode) {
   return cellIndex.get(key(tool, task, size, mode));
 }
 const value = (c) => c && c.status === "ok" ? c[METRICS[state.metric].key] : null;
+// The tools "the fastest" is taken from: all of them, or (on the overview, with the toggle on)
+// only the kinds selected there.
+const relSelected = () => state.view === "overview" && state.relSelected && !!state.kinds;
+const basePool = () => relSelected() ? shownTools() : D.tools;
+const fastestName = () => relSelected() ? "the fastest selected tool" : "the fastest";
 function best(task, size = state.size, mode = state.mode) {
-  const vs = D.tools.map((t) => value(cell(t.id, task, size, mode))).filter((v) => v > 0);
+  const vs = basePool().map((t) => value(cell(t.id, task, size, mode))).filter((v) => v > 0);
   return vs.length ? Math.min(...vs) : null;
 }
 function ratio(c) {
@@ -177,7 +182,7 @@ function cellTip(c) {
   const nodes = [h("div", {class: "k"}, `${t.label} · ${k.short} · ${fmtRows(c.size)} rows`)];
   if (c.status === "ok") {
     const m = METRICS[state.metric];
-    nodes.push(h("div", {class: "v"}, m.fmt(value(c)), " ", h("span", {class: "k"}, `${fmtRatio(ratio(c))}× the fastest`)));
+    nodes.push(h("div", {class: "v"}, m.fmt(value(c)), " ", h("span", {class: "k"}, `${fmtRatio(ratio(c))}× ${fastestName()}`)));
     if (m.ci) nodes.push(h("div", {class: "k"}, `95% CI ${fmtTime(c.ci_lo)} – ${fmtTime(c.ci_hi)}${c.ci_exact ? "" : " (range: too few runs)"} · ${plural(c.n, "run")}`));
     if (c.in_file_order === false) nodes.push(h("div", {class: "k"}, "Rows not in file order (allowed for this task)"));
   } else {
@@ -320,7 +325,11 @@ function viewOverview() {
         state.kinds.has(k) ? state.kinds.delete(k) : state.kinds.add(k);
         if (!state.kinds.size) state.kinds = null;
         render();
-      }}, k)));
+      }}, k)),
+    h("label", {class: "toggle", title: state.kinds ? "" : "Select one or more kinds first"},
+      h("input", {type: "checkbox", checked: state.relSelected, disabled: !state.kinds,
+        onchange: (e) => { state.relSelected = e.target.checked; render(); }}),
+      " Compare with the fastest of the selected tools"));
 
   // Leaderboard
   let sortKey = "score", asc = true;
@@ -330,7 +339,7 @@ function viewOverview() {
     {id: "tool", label: "Tool", sort: (t) => t.label},
     {id: "kind", label: "Kind", sort: (t) => t.kind},
     {id: "interface", label: "Interface", sort: (t) => toolInterface(t)},
-    {id: "score", label: "Times slower than the fastest (geometric mean)", sort: (t) => toolScore(t.id).gm ?? Infinity},
+    {id: "score", label: `Times slower than ${fastestName()} (geometric mean)`, sort: (t) => toolScore(t.id).gm ?? Infinity},
     {id: "solved", label: "Tasks solved", sort: (t) => -coverage(t.id).ok},
     {id: "startup", label: "Startup", num: true, sort: (t) => value(cell(t.id, "t00_one", sizes[0], "multi")) ?? Infinity},
     {id: "messy", label: "Messy CSV", num: true, sort: (t) => -messyScore(t.id).pass},
@@ -378,7 +387,7 @@ function viewOverview() {
       state.mode === "multi" ? "default threads." : "one thread."),
     h("div", {class: "card"},
       h("h2", {}, "Ranking"),
-      h("p", {class: "muted"}, "Ranked by the geometric mean of each tool's time relative to the fastest tool, per task, ",
+      h("p", {class: "muted"}, `Ranked by the geometric mean of each tool's time relative to ${relSelected() ? "the fastest of the selected tools" : "the fastest tool"}, per task, `,
         "over the tasks the tool solves. A tool that solves few tasks can rank high: read the ranking together with ",
         h("em", {}, "Tasks solved"), ". Startup is the time to print the value 1, which dominates at small sizes. ",
         "Messy CSV: quirks (of 8) for which every supported task was answered correctly."),
@@ -393,7 +402,7 @@ function heatLegend() {
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
   const stops = dark ? [...ramp].reverse().slice(1) : ramp;
   return h("div", {class: "legend"},
-    h("span", {}, "Times slower than the fastest: 1 ", h("span", {class: "ramp", style: `background:linear-gradient(90deg,${stops.join(",")})`}), " 100+"),
+    h("span", {}, `Times slower than ${fastestName()}: 1 `, h("span", {class: "ramp", style: `background:linear-gradient(90deg,${stops.join(",")})`}), " 100+"),
     h("span", {}, h("span", {class: "swatch", style: "background:var(--empty)"}), "– not supported"),
     h("span", {}, h("span", {class: "swatch", style: "background:color-mix(in srgb, var(--bad) 25%, var(--surface))"}), "✗ wrong, error or timeout"),
     h("span", {}, "· skipped (failed at a smaller size)"),
