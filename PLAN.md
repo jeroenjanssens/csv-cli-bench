@@ -698,3 +698,11 @@ and zsv's four former SQL tasks (now unsupported: `just merge MAIN RERUN
 --tools zsv --tasks t05_filter_num t06_filter_str t12_agg
 t13_groupby_low`).
 
+**Kinds of SQL tools (2026-12-08):** "SQL over CSV" said nothing (they all
+run SQL over CSV) and was applied inconsistently. Now: **SQL engine** runs
+the query itself (DuckDB, Polars CLI, DataFusion CLI, clickhouse-local,
+SQLite CLI, csvq); **SQL front end** hands it to an embedded engine (q,
+trdsql, sqlite-utils, zsv sql and sq to SQLite, qsv sqlp to Polars, rush
+sql to DuckDB). A front end next to its engine shows what the wrapping
+costs.
+

@@ -39,10 +39,12 @@ SITE = ROOT / "site"
 RUNS_FILE = ROOT / "report" / "site-runs.txt"
 
 KIND = {
+    # SQL engine: the tool runs the query itself. SQL front end: it hands the query to an embedded engine
+    # (each cell's interface says which), so the two together show what the wrapping costs.
     "duckdb": "SQL engine", "polars": "SQL engine", "clickhouse": "SQL engine", "datafusion": "SQL engine",
-    "sqlite3": "SQL engine", "rush-sql": "SQL engine", "q": "SQL over CSV", "trdsql": "SQL over CSV",
-    "csvq": "SQL over CSV", "sq": "SQL over CSV", "sqlite-utils": "SQL over CSV", "qsv-sqlp": "SQL engine",
-    "zsv-sql": "SQL over CSV",
+    "sqlite3": "SQL engine", "csvq": "SQL engine",
+    "q": "SQL front end", "trdsql": "SQL front end", "sqlite-utils": "SQL front end", "zsv-sql": "SQL front end",
+    "sq": "SQL front end", "qsv-sqlp": "SQL front end", "rush-sql": "SQL front end",
     "csvkit": "CSV toolkit", "visidata": "CSV toolkit", "xsv": "CSV toolkit", "qsv": "CSV toolkit",
     "xan": "CSV toolkit", "zsv": "CSV toolkit", "csvtk": "CSV toolkit", "miller": "CSV toolkit",
     "gawk": "AWK", "mawk": "AWK", "bwk-awk": "AWK", "goawk": "AWK", "frawk": "AWK", "busybox-awk": "AWK",
