@@ -5,12 +5,19 @@ version = "datamash --version"
 multithreaded = false
 interface = "verbs"
 
-# Statistics on columns by number: 2 key, 3 category, 4 v_int, 5 v_float,
-# 6 v_na, 8 name. Reads standard input; -s sorts before grouping.
-# t21 is unsupported: --narm skips NA and NaN, but an empty field is an error.
+# Columns by number: 1 id, 2 key, 3 category, 4 v_int, 5 v_float, 6 v_na,
+# 8 name, 9 email. Reads standard input; -s sorts before grouping. `cut`
+# copies fields in the order given, `reverse` reverses every line's fields
+# (t04's order is the columns reversed); neither parses the header line.
+# Unsupported, by the manual: no row filter, no numeric or descending sort,
+# no join, and distinct can't drop the group's result column (rmdup keeps
+# whole lines). t18 and t21: count counts every line, and --narm skips NA
+# and NaN, but an empty field is an error.
 [tasks]
 t00_one = "sh -c 'echo 1 | datamash sum 1'"
 t01_count = "sh -c 'datamash -t, --header-in count 1 < {{data}}'"
+t03_select = "sh -c 'datamash -t, cut 1,9 < {{data}}'"
+t04_reorder = "sh -c 'datamash -t, reverse < {{data}}'"
 t12_agg = "sh -c 'datamash -t, -H sum 4 mean 5 < {{data}}'"
 t13_groupby_low = "sh -c 'datamash -t, -H -s -g 3 count 3 sum 4 mean 5 < {{data}}'"
 t14_groupby_high = "sh -c 'datamash -t, -H -s -g 2 count 2 sum 4 < {{data}}'"

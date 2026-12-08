@@ -706,3 +706,11 @@ trdsql, sqlite-utils, zsv sql and sq to SQLite, qsv sqlp to Polars, rush
 sql to DuckDB). A front end next to its engine shows what the wrapping
 costs.
 
+**GNU datamash (2026-12-08):** checked against its manual. `cut` with a
+list of fields (copied in the given order) does Select columns, and
+`reverse` Reorder columns (the task's order is the columns reversed); both
+checked against the references at 100 to 10,000 rows. Nothing else fits:
+no row filter, sort order or join, distinct can't drop the result column,
+and an empty field is an error. They join the rerun (`--tools datamash
+--tasks t03_select t04_reorder`).
+
