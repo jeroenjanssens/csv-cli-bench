@@ -5,4 +5,13 @@ version = "gawk --version"
 multithreaded = false
 base = "awk"
 # --csv (gawk 5.3+): RFC 4180 CSV input, quoted fields and all.
+# Unlike POSIX AWK, gawk sorts: the sort tasks keep every row in an array
+# and print them in the order PROCINFO["sorted_in"] sets for the loop
+# (@val_num_desc, or a comparison function for two keys). `+ 0` makes the
+# sort keys numbers.
 vars = { awk = "gawk --csv" }
+
+[tasks]
+t09_sort_num = "gawk --csv 'NR == 1 { print; next } { row[NR] = $0; key[NR] = $5 + 0 } END { PROCINFO[\"sorted_in\"] = \"@val_num_desc\"; for (i in key) print row[i] }' {{data}}"
+t10_sort_multi = "gawk --csv 'function by_category_then_v_int_desc(i1, v1, i2, v2) { if (cat[i1] < cat[i2]) return -1; if (cat[i1] > cat[i2]) return 1; return vint[i2] - vint[i1] } NR == 1 { print; next } { row[NR] = $0; cat[NR] = $3; vint[NR] = $4 + 0 } END { PROCINFO[\"sorted_in\"] = \"by_category_then_v_int_desc\"; for (i in row) print row[i] }' {{data}}"
+t11_topn = "gawk --csv 'NR == 1 { print; next } { row[NR] = $0; id[NR] = $1 + 0 } END { PROCINFO[\"sorted_in\"] = \"@val_num_desc\"; for (i in id) { print row[i]; if (++n == 10) break } }' {{data}}"
