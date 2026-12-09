@@ -19,7 +19,7 @@ function h(tag, attrs = {}, ...children) {
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? "" : v);
   }
-  for (const c of children.flat()) {
+  for (const c of children.flat(Infinity)) {
     if (c === null || c === undefined || c === false) continue;
     el.append(c instanceof Node ? c : document.createTextNode(String(c)));
   }
@@ -68,7 +68,7 @@ function readHash() {
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
   const [v, arg] = (path || "overview").split("/");
   const q = new URLSearchParams(query || "");
-  state.view = ["overview", "task", "tool", "correctness", "about"].includes(v) ? v : "overview";
+  state.view = ["overview", "task", "tool", "correctness", "conclusions", "about"].includes(v) ? v : "overview";
   state.arg = arg ? decodeURIComponent(arg) : null;
   state.machine = INDEX.runs.some((r) => r.machine === q.get("machine")) ? q.get("machine") : INDEX.runs[0].machine;
   state.size = +(q.get("size") || 0);  // checked against the run's sizes once it is loaded
@@ -839,11 +839,239 @@ function viewAbout() {
       h("li", {}, "The data is synthetic and clean. Real files are messier: see Correctness."))));
 }
 
+// ---- conclusions: every statement computed from the chosen machine's run -------------------------------
+// Wall-clock time and default threads unless a section says otherwise. A statement only appears
+// when the run has the data for it, so the page stays correct while a run is still in progress.
+function viewConclusions() {
+  const S = sizes[0], L = sizes.at(-1), P = sizes.length > 1 ? sizes.at(-2) : null;
+  const lab = (id) => toolsById.get(id)?.label ?? id;
+  const tl = (id) => h("a", {href: link("tool", id)}, lab(id));
+  const kl = (id) => h("a", {href: link("task", id)}, tasksById.get(id)?.short ?? id);
+  const med = (tool, task, size, mode = "multi", key = "median") => {
+    const c = cellIndex.get(key_(tool, task, size, mode));
+    return c && c.status === "ok" && c[key] > 0 ? c[key] : null;
+  };
+  const key_ = (tool, task, size, mode) => key(tool, task, task === "t00_one" ? S : size, mode);
+  const fastest = (task, size, pool = D.tools.map((t) => t.id), mode = "multi") => {
+    let best = null;
+    for (const id of pool) { const v = med(id, task, size, mode); if (v && (!best || v < best.v)) best = {id, v}; }
+    return best;
+  };
+  const gm = (xs) => xs.length ? Math.exp(d3.mean(xs, Math.log)) : null;
+  // Geometric mean of each tool's ratio to the fastest tool of the pool, per task, over the tasks it solves.
+  const score = (id, size, pool) => {
+    const rs = dataTasks.map((k) => { const v = med(id, k.id, size), f = fastest(k.id, size, pool); return v && f ? v / f.v : null; }).filter(Boolean);
+    return {gm: gm(rs), n: rs.length};
+  };
+  const rankAt = (size, pool = D.tools.map((t) => t.id)) =>
+    pool.map((id) => ({id, ...score(id, size, pool)})).filter((r) => r.gm).sort((a, b) => a.gm - b.gm);
+  const list = (items) => items.flatMap((x, i) => [i ? (i === items.length - 1 ? " and " : ", ") : "", x]);
+  const listText = (items) => list(items).join("");
+  const card = (title, ...body) => h("div", {class: "card concl"}, h("h2", {}, title), ...body);
+  const p = (...xs) => h("p", {}, ...xs);
+  const table = (head, rows) => h("table", {class: "data"}, h("thead", {}, h("tr", {}, head.map((x, i) => h("th", {class: i ? "num" : ""}, x)))),
+    h("tbody", {}, rows.map((r) => h("tr", {}, r.map((x, i) => h("td", {class: i ? "num" : ""}, x))))));
+  const supported = (id, task) => (toolsById.get(id)?.tasks || []).includes(task);
+  const pendingAt = (size) => D.tools.reduce((n, t) => n + dataTasks.filter((k) => supported(t.id, k.id) && !cellIndex.get(key(t.id, k.id, size, "multi"))).length, 0);
+  const out = [];
+
+  // 1. What this covers
+  const m = D.meta, planned = m.sizes_planned || [], pendingSizes = planned.filter((z) => !sizes.includes(z));
+  const pendL = pendingAt(L);
+  out.push(card("What this covers",
+    p(`${D.tools.length} tools, ${dataTasks.length} tasks on data plus one that measures startup, at ${listText(sizes.map(fmtRows))} rows, `,
+      `on ${machineSummary(D.machine)}. Every cell was validated before it was timed, then timed in ${plural(m.rounds, "round")}. `,
+      `Unless a section says otherwise, the numbers are medians of wall-clock time with each tool's default threads.`),
+    pendingSizes.length || pendL ? p(h("strong", {}, "The run is still in progress. "),
+      pendingSizes.length ? `${listText(pendingSizes.map(fmtRows))} rows are not measured yet. ` : "",
+      pendL ? `At ${fmtRows(L)} rows, ${plural(pendL, "cell")} that tools support are not measured yet, so statements about ${fmtRows(L)} rows leave those out. ` : "",
+      "This page changes as results come in.") : null));
+
+  // 2. Startup
+  const st = D.tools.map((t) => ({id: t.id, v: med(t.id, "t00_one", S)})).filter((x) => x.v).sort((a, b) => a.v - b.v);
+  if (st.length > 4) {
+    const fast = st.filter((x) => x.v < 0.010), slow = st.filter((x) => x.v > 0.100);
+    out.push(card("Small files are mostly startup",
+      p(`Printing the value 1 takes ${fmtTime(st[0].v)} with `, tl(st[0].id), ` and ${fmtTime(st.at(-1).v)} with `, tl(st.at(-1).id),
+        `: a factor of ${fmtRatio(st.at(-1).v / st[0].v)}. ${fast.length} of ${st.length} tools start in under 10 ms; `,
+        slow.length ? [`${slow.length} take more than 100 ms: `, list(slow.map((x) => tl(x.id))), ". "] : "no tool takes more than 100 ms. "),
+      p(`At ${fmtRows(S)} rows that fixed cost is most of the time for every task, so the ranking at small sizes is close to a ranking of startup. `,
+        `Startup is a fixed cost per command: it doesn't grow with the file. For many short commands, as in a shell loop, it adds up.`)));
+  }
+
+  // 3. Overall, small against large
+  const rS = rankAt(S), rL = rankAt(L);
+  if (rS.length && rL.length && S !== L) {
+    const row = (r, i) => [h("span", {}, `${i + 1}. `, tl(r.id)), `${fmtRatio(r.gm)}×`, `${r.n}`];
+    out.push(card(`Overall: ${fmtRows(S)} against ${fmtRows(L)} rows`,
+      p(`The ranking is the geometric mean of each tool's time relative to the fastest tool for each task, over the tasks it solves `,
+        `(`, h("a", {href: link("about", "faq")}, "why the first tool isn't 1.0×"), `). It changes with size:`),
+      h("div", {class: "grid2"},
+        h("div", {}, h("h3", {}, `${fmtRows(S)} rows`), table(["Tool", "Score", "Tasks"], rS.slice(0, 5).map(row))),
+        h("div", {}, h("h3", {}, `${fmtRows(L)} rows`), table(["Tool", "Score", "Tasks"], rL.slice(0, 5).map(row)))),
+      (() => { const moved = rL.slice(0, 5).filter((r) => !rS.slice(0, 5).some((x) => x.id === r.id));
+        return moved.length ? p(list(moved.map((r) => tl(r.id))), moved.length === 1 ? " is" : " are", ` in the top five at ${fmtRows(L)} rows but not at ${fmtRows(S)}: `,
+          `startup matters less as files grow.`) : null; })(),
+      p(`A high place with few tasks solved means fast at what the tool does, not that it does everything; the overview shows both.`)));
+  }
+
+  // 4. Fastest per task at L
+  const wins = dataTasks.map((k) => {
+    const ranked = D.tools.map((t) => ({id: t.id, v: med(t.id, k.id, L)})).filter((x) => x.v).sort((a, b) => a.v - b.v);
+    return ranked.length ? {k, first: ranked[0], second: ranked[1]} : null;
+  }).filter(Boolean);
+  if (wins.length) {
+    const count = d3.rollups(wins, (v) => v.length, (w) => w.first.id).sort((a, b) => b[1] - a[1]);
+    const close = wins.filter((w) => w.second && w.second.v / w.first.v < 1.1).length;
+    out.push(card(`Fastest per task at ${fmtRows(L)} rows`,
+      p(list(count.slice(0, 4).map(([id, n]) => [tl(id), ` (${n})`])), ` are the fastest at the most tasks, of ${wins.length}. `,
+        `In ${close} tasks the runner-up is within 10%, which is close to the variation between runs: those wins are not decisive.`),
+      table(["Task", "Fastest", "Time", "Runner-up", "Slower by"], wins.map((w) => [kl(w.k.id), tl(w.first.id), fmtTime(w.first.v),
+        w.second ? tl(w.second.id) : "–", w.second ? `${fmtRatio(w.second.v / w.first.v)}×` : "–"]))));
+  }
+
+  // 5. Growth with size
+  if (P) {
+    const f = L / P, perTool = [], outliers = [];
+    for (const t of D.tools) {
+      const rs = [];
+      for (const k of dataTasks) {
+        const a = med(t.id, k.id, P), b = med(t.id, k.id, L);
+        if (a && b) { rs.push(b / a); if (b / a > 2.5 * f && b > 0.05) outliers.push({id: t.id, k: k.id, r: b / a, b}); }
+      }
+      if (rs.length) perTool.push({id: t.id, r: d3.median(rs)});
+    }
+    perTool.sort((a, b) => a.r - b.r);
+    outliers.sort((a, b) => b.r - a.r);
+    out.push(card(`From ${fmtRows(P)} to ${fmtRows(L)} rows`,
+      p(`${f}× the rows. If startup were free and the work grew linearly, times would grow ${f}×. `,
+        `The median growth per tool runs from ${fmtRatio(perTool[0].r)}× (`, tl(perTool[0].id), `) to ${fmtRatio(perTool.at(-1).r)}× (`, tl(perTool.at(-1).id), `). `,
+        `Growth well below ${f}× means startup still dominates at ${fmtRows(P)} rows; the tools with the highest growth are the ones whose own work dominates.`),
+      outliers.length ? [p(`Cells that grew more than ${2.5 * f}× (much faster than the rows), the largest first. They point at work that grows faster than linearly, `,
+        `such as joins without an index:`),
+        table(["Tool", "Task", `Growth`, `Time at ${fmtRows(L)}`], outliers.slice(0, 8).map((o) => [tl(o.id), kl(o.k), `${fmtRatio(o.r)}×`, fmtTime(o.b)]))] :
+        p(`No cell grew much faster than the rows (more than ${2.5 * f}×).`)));
+  }
+
+  // 6. Threads
+  const T = [...sizes].reverse().find((z) => D.cells.some((c) => c.size === z && c.mode === "single" && c.status === "ok"));
+  if (T) {
+    const th = D.tools.filter((t) => t.multithreaded).map((t) => {
+      const rs = dataTasks.map((k) => { const a = med(t.id, k.id, T), b = med(t.id, k.id, T, "single"); return a && b ? b / a : null; }).filter(Boolean);
+      return rs.length ? {id: t.id, r: d3.median(rs), n: rs.length} : null;
+    }).filter(Boolean).sort((a, b) => b.r - a.r);
+    if (th.length) out.push(card(`Threads at ${fmtRows(T)} rows`,
+      p(`Multi-threaded tools also ran on one thread (pinned to one performance core). The table shows how much longer one thread takes, `,
+        `as the median over the tool's tasks: 1.0× means no gain from more cores.`),
+      table(["Tool", "One thread takes", "Tasks"], th.map((x) => [tl(x.id), `${fmtRatio(x.r)}×`, `${x.n}`])),
+      p(`${th.filter((x) => x.r < 1.2).length} of ${th.length} gain less than 20%. The gain differs per task; each tool's page shows it per task.`)));
+  }
+
+  // 7. Memory
+  const mem = D.tools.map((t) => {
+    const vs = dataTasks.map((k) => med(t.id, k.id, L, "multi", "rss")).filter(Boolean);
+    return vs.length ? {id: t.id, v: d3.median(vs), max: d3.max(vs)} : null;
+  }).filter(Boolean).sort((a, b) => a.v - b.v);
+  if (mem.length > 4) out.push(card(`Memory at ${fmtRows(L)} rows`,
+    p(`Median peak memory over a tool's tasks ranges from ${fmtBytes(mem[0].v)} (`, tl(mem[0].id), `) to ${fmtBytes(mem.at(-1).v)} (`, tl(mem.at(-1).id), `). `,
+      `Streaming tools keep a few rows at a time and stay flat; tools that load the whole file into memory grow with it. `,
+      `The highest single cell: ${fmtBytes(d3.max(mem, (x) => x.max))} (`, tl(mem.reduce((a, b) => (b.max > a.max ? b : a)).id), `).`),
+    h("div", {class: "grid2"},
+      h("div", {}, h("h3", {}, "Least"), table(["Tool", "Median peak"], mem.slice(0, 5).map((x) => [tl(x.id), fmtBytes(x.v)]))),
+      h("div", {}, h("h3", {}, "Most"), table(["Tool", "Median peak"], mem.slice(-5).reverse().map((x) => [tl(x.id), fmtBytes(x.v)]))))));
+
+  // 8. Front ends against their engines
+  const pairs = [["zsv-sql", "sqlite3"], ["q", "sqlite3"], ["trdsql", "sqlite3"], ["sqlite-utils", "sqlite3"], ["sq", "sqlite3"],
+    ["qsv-sqlp", "polars"], ["rush-sql", "duckdb"]].filter(([a, b]) => toolsById.has(a) && toolsById.has(b));
+  const wrap = (a, b, size) => gm(dataTasks.map((k) => { const x = med(a, k.id, size), y = med(b, k.id, size); return x && y ? x / y : null; }).filter(Boolean));
+  const wr = pairs.map(([a, b]) => ({a, b, s: wrap(a, b, S), l: wrap(a, b, L)})).filter((x) => x.s || x.l);
+  if (wr.length) out.push(card("Front ends against the engine they use",
+    p(`Several tools hand the query to an embedded engine. Comparing them with that engine's own command line shows what the wrapping costs `,
+      `(loading the CSV, converting types, starting another runtime). Ratios are geometric means over the tasks both solve; above 1 means the front end is slower.`),
+    table(["Front end", "Engine", `At ${fmtRows(S)}`, `At ${fmtRows(L)}`],
+      wr.map((x) => [tl(x.a), tl(x.b), x.s ? `${fmtRatio(x.s)}×` : "–", x.l ? `${fmtRatio(x.l)}×` : "–"])),
+    p(`Below 1 means the front end is faster than the engine's own command line. The SQLite CLI imports into typed tables before it queries; the front ends each load the CSV their own way.`)));
+
+  // 9. Within families
+  const fam = (title, ids) => {
+    ids = ids.filter((id) => toolsById.has(id));
+    const common = dataTasks.filter((k) => ids.every((id) => med(id, k.id, L)));
+    if (ids.length < 2 || common.length < 3) return null;
+    const r = ids.map((id) => ({id, g: gm(common.map((k) => med(id, k.id, L) / Math.min(...ids.map((j) => med(j, k.id, L)))))})).sort((a, b) => a.g - b.g);
+    return h("div", {}, h("h3", {}, title), p(`Over the ${common.length} tasks all of them solve, relative to the fastest of them per task: `,
+      list(r.map((x) => [tl(x.id), ` ${fmtRatio(x.g)}×`])), "."));
+  };
+  const fams = [
+    fam("uutils against GNU coreutils", ["gnu-coreutils", "coreutils"]),
+    fam("The AWKs", ["mawk", "gawk", "bwk-awk", "goawk", "busybox-awk", "frawk"]),
+    fam("dplyr against data.table (both through rush)", ["rush-run-dplyr", "rush-run-datatable"]),
+    fam("xsv and its successors", ["xsv", "qsv", "xan"]),
+    fam("The SQL engines", ["duckdb", "polars", "datafusion", "clickhouse", "sqlite3", "csvq"]),
+  ].filter(Boolean);
+  if (fams.length) out.push(card(`Within families, at ${fmtRows(L)} rows`, ...fams));
+
+  // 10. Correctness
+  const bad = d3.groups(D.cells.filter((c) => BAD.has(c.status)), (c) => c.tool, (c) => c.task)
+    .flatMap(([tool, ts]) => ts.map(([task, cs]) => ({tool, task, c: cs.sort((a, b) => a.size - b.size)[0]})));
+  const mq = d3.group(D.messy, (x) => x.tool);
+  const allOk = [...mq].filter(([, rows]) => !rows.some((r) => BAD.has(r.status))).map(([id]) => id);
+  const failing = [...mq].filter(([, rows]) => rows.some((r) => BAD.has(r.status)));
+  const withCmd = D.tools.reduce((n, t) => n + (t.tasks || []).length, 0);
+  const byStatus = (st) => bad.filter((b) => b.c.status === st);
+  const pairs_ = (bs) => list(bs.map((b) => [tl(b.tool), " (", kl(b.task), `, from ${fmtRows(b.c.size)})`]));
+  const errs = d3.groups(byStatus("error"), (b) => b.tool);
+  out.push(card("Correctness",
+    bad.length ? [
+      p(`Of ${withCmd} tool-task pairs with a command, ${withCmd - bad.length} give the right answer at every size measured. `,
+        `A wrong answer, a timeout or an error at one size means the larger sizes are not attempted.`),
+      byStatus("wrong").length ? p(h("strong", {}, "Wrong answers: "), pairs_(byStatus("wrong")), ". The tools' notes say what goes wrong.") : null,
+      byStatus("timeout").length ? p(h("strong", {}, "Over the time limit: "), pairs_(byStatus("timeout")), ".") : null,
+      byStatus("oom").length ? p(h("strong", {}, "Out of memory: "), pairs_(byStatus("oom")), ".") : null,
+      errs.length ? [p(h("strong", {}, "Errors"), " (the command failed), per tool, with the first message:"),
+        table(["Tool", "Tasks", "From", "Message"], errs.map(([id, bs]) => [tl(id), `${bs.length}`, fmtRows(d3.min(bs, (b) => b.c.size)),
+          h("span", {class: "muted"}, (bs[0].c.detail || "").replace(/\s+/g, " ").replace(/ Use the '-i'.*$/, "").slice(0, 160))]))] : null,
+    ] : p("Every supported task gives the right answer at every size measured."),
+    mq.size ? p(`On the messy files (quoted commas, embedded newlines, escaped quotes and other real-world quirks), ${allOk.length} of ${mq.size} tools answer every supported task correctly. `,
+      failing.length ? [`These don't, with the quirks they fail on: `, list(failing.map(([id, rows]) => [tl(id), ` (${[...new Set(rows.filter((r) => BAD.has(r.status)).map((r) => r.quirk.replaceAll("_", " ")))].join(", ")})`])), `. `,
+        h("a", {href: link("correctness")}, "The correctness page"), ` shows each case.`] : "") : null));
+
+  // 11. What to take away
+  const half = Math.ceil(dataTasks.length / 2);
+  const kinds = d3.groups(D.tools, (t) => t.kind).map(([kind, ts]) => {
+    const r = rankAt(L, D.tools.map((t) => t.id)).filter((x) => x.n >= half && ts.some((t) => t.id === x.id));
+    return r.length ? {kind, id: r[0].id, gm: r[0].gm} : null;
+  }).filter(Boolean);
+  const notCsv = failing.map(([id]) => id);
+  out.push(card("What to take away",
+    h("ul", {},
+      st.length ? h("li", {}, `For small files and many short commands, startup decides: `, list(st.slice(0, 3).map((x) => [tl(x.id), ` (${fmtTime(x.v)})`])), ` start fastest.`) : null,
+      rL.length ? h("li", {}, `At ${fmtRows(L)} rows the strongest all-round results come from `, list(rL.slice(0, 3).map((x) => tl(x.id))),
+        `. Check "Tasks solved" before choosing one: a tool that ranks high may not do the task you need.`) : null,
+      kinds.length ? h("li", {}, `Best of each kind at ${fmtRows(L)} rows, among tools that solve at least ${half} of the ${dataTasks.length} tasks: `,
+        list(kinds.map((x) => [x.kind, ": ", tl(x.id)])), ".") : null,
+      notCsv.length ? h("li", {}, `If your files have quoted fields, line breaks inside fields or a byte-order mark, look up your tool in the `,
+        h("a", {href: link("correctness")}, "messy-CSV check"), ` first: ${notCsv.length} of ${mq.size} tools give a wrong answer on at least one such quirk, without an error.`) : null,
+      st.some((x) => x.v > 0.1) ? h("li", {}, `Tools that start slowly (`, list(st.filter((x) => x.v > 0.1).map((x) => tl(x.id))),
+        `) are a poor fit for loops over many small files, and can still be reasonable for one large file.`) : null)));
+
+  // 12. Limits
+  out.push(card("What this data doesn't show",
+    h("ul", {},
+      h("li", {}, `One machine (${shortCpu(D.machine.cpu?.host_model || D.machine.cpu?.model)}), CPU only, warm file cache. Other hardware, a cold cache or a network drive can change the order.`),
+      h("li", {}, "Synthetic, clean data with 11 columns. Wide files, long text fields or unusual encodings are not covered, beyond the small messy-CSV check."),
+      h("li", {}, "Idiomatic commands as written here. A tool's author may know a faster way; contributions are welcome."),
+      h("li", {}, "Default settings. Tuning (more memory, other thread counts, indexes, a database file instead of CSV) is left out on purpose."))));
+
+  view.replaceChildren(h("h1", {}, "Conclusions"),
+    h("p", {class: "lede"}, `Computed from the results of this machine; the selected rows, threads and metric don't apply here. `,
+      `Every statement links to the tool or task it is based on.`), ...out);
+}
+
 // ---- router ----------------------------------------------------------------------------------
 function render() {
   hideTip();
   renderScenario();
-  ({overview: viewOverview, task: viewTask, tool: viewTool, correctness: viewCorrectness, about: viewAbout})[state.view]();
+  ({overview: viewOverview, task: viewTask, tool: viewTool, correctness: viewCorrectness, conclusions: viewConclusions, about: viewAbout})[state.view]();
 }
 
 async function main() {
