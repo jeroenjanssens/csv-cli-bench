@@ -122,10 +122,13 @@ function toolScore(tool) {
   const rs = dataTasks.map((t) => ratio(cell(tool, t.id))).filter((r) => r);
   return rs.length ? {gm: Math.exp(d3.mean(rs, Math.log)), n: rs.length} : {gm: null, n: 0};
 }
+// No cell, but the tool has a command for the task: a run in progress hasn't measured it yet.
+const pending = (tool, task, c) => !c && (toolsById.get(tool)?.tasks || []).includes(task);
 function coverage(tool) {
   let ok = 0, bad = 0, na = 0;
   for (const t of dataTasks) {
     const c = cell(tool, t.id);
+    if (pending(tool, t.id, c)) continue;  // not counted yet
     if (!c || c.status === "unsupported") na++;
     else if (c.status === "ok") ok++;
     else bad++;  // wrong, error, timeout, oom, skipped
@@ -405,6 +408,7 @@ function heatLegend() {
   return h("div", {class: "legend"},
     h("span", {}, `Times slower than ${fastestName()}: 1 `, h("span", {class: "ramp", style: `background:linear-gradient(90deg,${stops.join(",")})`}), " 100+"),
     h("span", {}, h("span", {class: "swatch", style: "background:var(--empty)"}), "– not supported"),
+    D.tools.some((t) => dataTasks.some((k) => pending(t.id, k.id, cell(t.id, k.id)))) ? h("span", {}, "… not measured yet (run in progress)") : null,
     h("span", {}, h("span", {class: "swatch", style: "background:color-mix(in srgb, var(--bad) 25%, var(--surface))"}), "✗ wrong, error or timeout"),
     h("span", {}, "· skipped (failed at a smaller size)"),
     h("span", {}, h("span", {class: "swatch alt-swatch"}), "SQL through the tool (qsv sqlp, csvsql, sq sql), not its own commands"),
@@ -419,6 +423,7 @@ function heatTable(tools) {
     h("th", {class: "tool", scope: "row"}, h("a", {href: link("tool", t.id)}, t.label)),
     dataTasks.map((k) => {
       const c = cell(t.id, k.id);
+      if (pending(t.id, k.id, c)) return h("td", {class: "na pending", title: `${t.label}: ${k.short} not measured yet at this size`}, "…");
       if (!c || c.status === "unsupported") return h("td", {class: "na", title: `${t.label}: ${k.short} not supported`}, "–");
       if (c.status !== "ok") {
         const skipped = c.status === "skipped";  // failed at a smaller size: not a new failure

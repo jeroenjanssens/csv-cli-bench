@@ -33,6 +33,7 @@ from pathlib import Path
 import polars as pl
 
 from report.data import RENAMED, ROOT, latest_run, load_machine, load_messy, messy_for, renamed
+from bench.run import load_tool
 from report.style import TOOL_LABEL, TOOL_ORDER
 
 SITE = ROOT / "site"
@@ -170,6 +171,8 @@ def build(run: Path) -> dict:
         tools.append({
             "id": t, "label": TOOL_LABEL.get(t, t), "kind": KIND.get(t, "Other"), "url": spec.get("url"),
             "interface": spec.get("interface"), "sql": spec.get("sql"),
+            # Every task the tool has a command for (with its base): a missing cell is then "not measured yet".
+            "tasks": sorted(load_tool(tool_dir / f"{t}.toml").get("tasks", {})),
             "version": pins.get(t) or short_version(env.get("tools", {}).get(t, "")),
             "version_output": env.get("tools", {}).get(t, ""), "multithreaded": spec.get("multithreaded", False),
             "notes": tool_notes(tool_dir / f"{t}.toml"), "known_wrong": spec.get("known_wrong", []),
