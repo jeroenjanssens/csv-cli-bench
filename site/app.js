@@ -257,7 +257,7 @@ function machineCard(mc, meta) {
       h("dl", {class: "meta"}, vulns.flatMap(([k, v]) => [h("dt", {}, k.replaceAll("_", " ")), h("dd", {}, v)]))) : null,
     mc.raw?.lscpu ? h("details", {}, h("summary", {}, "lscpu"), h("pre", {class: "sql"}, mc.raw.lscpu)) : null,
     mc.raw?.lscpu_extended ? h("details", {}, h("summary", {}, "lscpu --extended"), h("pre", {class: "sql"}, mc.raw.lscpu_extended)) : null,
-    mc.partial ? null : h("p", {}, h("a", {href: `${meta.repo}/blob/main/${meta.run}/machine.json`}, "machine.json"),
+    mc.partial ? null : h("p", {}, meta.run_in_repo ? h("a", {href: `${meta.repo}/blob/main/${meta.run}/machine.json`}, "machine.json") : "machine.json",
       h("span", {class: "muted"}, ", as the run recorded it. Machine ID "), h("code", {}, mc.id)));
 }
 
@@ -796,7 +796,7 @@ function faqCard() {
 function viewAbout() {
   const m = D.meta;
   const rows = [
-    ["Run", h("a", {href: `${m.repo}/tree/main/${m.run}`}, m.run)],
+    ["Run", m.run_in_repo ? h("a", {href: `${m.repo}/tree/main/${m.run}`}, m.run) : `${m.run} (in the repository once the run is complete)`],
     ["Started", m.started],
     ["Run by", m.github && !["anonymous", "ci"].includes(m.github) ? h("a", {href: `https://github.com/${encodeURIComponent(m.github)}`}, m.github) : (m.github || "anonymous")],
     ["Machine", machineSummary(D.machine)], ["Platform", m.platform],
@@ -830,7 +830,7 @@ function viewAbout() {
       h("p", {}, "Everything runs in one container image with every tool pinned. With Docker (or Podman) and ", h("code", {}, "just"), ":"),
       h("pre", {class: "sql"}, "git clone https://github.com/jeroenjanssens/csv-cli-bench\ncd csv-cli-bench\njust validate   # check every command on small data, in minutes\njust all        # everything: build, generate, validate, time, report"),
       h("p", {}, "The raw data behind this page: ", h("a", {href: D.entry.file}, D.entry.file), ", and every run in ",
-        h("a", {href: `${m.repo}/tree/main/${m.run}`}, m.run), ".")),
+        m.run_in_repo ? h("a", {href: `${m.repo}/tree/main/${m.run}`}, m.run) : `${m.run} (in the repository once the run is complete)`, ".")),
     h("div", {class: "card"}, h("h2", {}, "Caveats"), h("ul", {},
       INDEX.runs.length > 1 ? h("li", {}, "Each machine is its own run, with its own tools and settings: compare tools on one machine, not one machine against another.") : null,
       /WSL/.test(D.machine.os?.virtualization || "") ? h("li", {}, `${shortCpu(D.machine.cpu?.host_model || D.machine.cpu?.model)} under WSL2: Windows decides which physical core runs each of Linux's CPUs, so pinning to one CPU doesn't pin to one core. That adds variance, most of all on a CPU with P- and E-cores.`)

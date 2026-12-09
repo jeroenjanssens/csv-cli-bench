@@ -21,6 +21,14 @@ def renamed(df: pl.DataFrame) -> pl.DataFrame:
     return df.with_columns(pl.col("tool").replace(RENAMED)) if "tool" in df.columns else df
 
 
+def run_in_repo(run: Path) -> bool:
+    """Whether a run's files are committed: links to them only work then."""
+    import subprocess
+    p = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--error-unmatch", str(run / "env.json")],
+                       capture_output=True, text=True)
+    return p.returncode == 0
+
+
 def latest_run() -> Path:
     """The newest timed run, of any user and machine (results/<user>/<machine>/<stamp>)."""
     runs = sorted((ROOT / "results").glob("*/*/*Z/summary.csv"), key=lambda p: p.parent.name)

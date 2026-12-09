@@ -21,7 +21,7 @@ from plotnine import (
 
 from mizani.bounds import squish
 
-from report.data import ROOT, latest_run, load, load_messy, messy_for, task_titles
+from report.data import ROOT, latest_run, load, load_messy, messy_for, run_in_repo, task_titles
 from report.style import ACCENT, BLUE_RAMP, INK, STATUS, TOOL_ORDER, bench_theme, label
 
 FIG = ROOT / "report" / "figures"
@@ -281,9 +281,11 @@ def results_table(cells: pl.DataFrame) -> tuple[str, int]:
 def update_readme(cells: pl.DataFrame, run: Path) -> None:
     table, size = results_table(cells)
     readme = ROOT / "README.md"
+    src = (f"From [`{run.relative_to(ROOT)}`]({run.relative_to(ROOT)})." if run_in_repo(run)
+           else f"From `{run.relative_to(ROOT)}` (in the repository once the run is complete).")
     block = (f"<!-- results:start -->\nMedian wall-clock time with default threads, at {fmt_rows(size)} rows "
              f"(Return 1 reads no data). Fastest in bold, – = not supported. Tools ranked as in the heat table. "
-             f"From [`{run.relative_to(ROOT)}`]({run.relative_to(ROOT)}).\n\n{table}<!-- results:end -->")
+             f"{src}\n\n{table}<!-- results:end -->")
     readme.write_text(re.sub(r"<!-- results:start -->.*?<!-- results:end -->", block, readme.read_text(), flags=re.S))
 
 

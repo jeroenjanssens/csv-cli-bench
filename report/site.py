@@ -32,7 +32,7 @@ from pathlib import Path
 
 import polars as pl
 
-from report.data import RENAMED, ROOT, latest_run, load_machine, load_messy, messy_for, renamed
+from report.data import RENAMED, ROOT, latest_run, load_machine, load_messy, messy_for, renamed, run_in_repo
 from bench.run import load_tool
 from report.style import TOOL_LABEL, TOOL_ORDER
 
@@ -194,7 +194,10 @@ def build(run: Path) -> dict:
     args = env.get("args", {})
     return {
         "meta": {
-            "run": str(run.relative_to(ROOT)), "started": env.get("started"), "github": env.get("github"),
+            "run": str(run.relative_to(ROOT)),
+            # Whether the run's files are in the repository: the site only links to them then.
+            "run_in_repo": run_in_repo(run),
+            "started": env.get("started"), "github": env.get("github"),
             "cpu": env.get("host_cpu") or env.get("cpu_model"), "cpus": env.get("cpus"),
             "memory_limit": env.get("cgroup_memory_max"), "kernel": env.get("kernel"),
             "platform": env.get("platform"), "image": env.get("image"), "git": env.get("git"),
