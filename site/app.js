@@ -734,6 +734,22 @@ function runsCard(m) {
     h("p", {class: "muted"}, "Cells that failed validation, or were skipped, are not timed and not counted here."));
 }
 
+// The spread of a cell's timed runs: (third quartile - first quartile) / median, the median over the
+// cells of a mode with at least 6 runs. And whether the machine has two kinds of cores.
+function spread(mode) {
+  const xs = D.cells.filter((c) => c.mode === mode && c.status === "ok" && c.n >= 6 && c.median > 0).map((c) => (c.q3 - c.q1) / c.median);
+  return xs.length ? d3.median(xs) : null;
+}
+function hybridNote() {
+  const kinds = D.machine?.cpu?.core_types || [];
+  if (kinds.length < 2) return null;
+  const m = spread("multi"), s = spread("single");
+  const pct = (x) => `${(100 * x).toFixed(1)}%`;
+  return {kinds, m, s, text: `This CPU has two kinds of cores (${kinds.map((k) => `${k.cores ?? k.threads} ${k.type}`).join(", ")}). ` +
+    `Runs with default threads are not pinned, so Linux puts each run on a fast or a slower core, and they vary more` +
+    (m && s ? `: the runs of a cell spread by a median ${pct(m)} (between the first and third quartile), against ${pct(s)} for runs pinned to one performance core.` : ".")};
+}
+
 // Frequently asked questions. The first answer uses the numbers of the current scenario.
 function faqCard() {
   const tools = ranked(D.tools), top = tools[0], s = toolScore(top.id);
@@ -780,6 +796,12 @@ function faqCard() {
     ["What does \"one thread\" mean?",
       [`Multi-threaded tools also run pinned to one CPU (a performance core), with their own thread setting at 1. The difference `,
        `with default threads shows how much a tool gains from more cores. Single-threaded tools run only once.`]],
+    ...(hybridNote() ? [["Why do runs with default threads vary more than runs on one thread?",
+      [hybridNote().text],
+      [`The medians and the number of runs per cell keep the results usable, but "default threads" means "wherever the operating system `,
+       `puts it", as it does for anyone with such a CPU. Runs on one thread are pinned to a performance core and are the precise ones. `,
+       `Restricting default threads to the performance cores, or switching off the efficiency cores, would reduce the spread but change `,
+       `what default threads means; this run doesn't.`]]] : []),
     ["Is a GPU used?",
       [`No. Every tool runs on the CPU: none of these command-line tools uses a GPU (Polars has a GPU engine, but only from `,
        `Python), and the container has no access to one, even on a machine that has one.`]],
@@ -833,9 +855,10 @@ function viewAbout() {
         m.run_in_repo ? h("a", {href: `${m.repo}/tree/main/${m.run}`}, m.run) : `${m.run} (in the repository once the run is complete)`, ".")),
     h("div", {class: "card"}, h("h2", {}, "Caveats"), h("ul", {},
       INDEX.runs.length > 1 ? h("li", {}, "Each machine is its own run, with its own tools and settings: compare tools on one machine, not one machine against another.") : null,
+      hybridNote() ? h("li", {}, hybridNote().text, " ", h("a", {href: link("about", "faq")}, "More in the questions.")) : null,
       /WSL/.test(D.machine.os?.virtualization || "") ? h("li", {}, `${shortCpu(D.machine.cpu?.host_model || D.machine.cpu?.model)} under WSL2: Windows decides which physical core runs each of Linux's CPUs, so pinning to one CPU doesn't pin to one core. That adds variance, most of all on a CPU with P- and E-cores.`)
         : D.machine.os?.virtualization && D.machine.os.virtualization !== "none" ? h("li", {}, `A virtual machine (${D.machine.os.virtualization}): the hypervisor decides which physical core runs each of Linux's CPUs.`) : null,
-      h("li", {}, "Up to 100,000 rows, startup time decides most rankings. Large files are where engines differ; those sizes come in the full run."),
+      sizes.at(-1) <= 100000 ? h("li", {}, `Up to ${fmtRows(sizes.at(-1))} rows, startup time decides most rankings. Large files are where engines differ.`) : null,
       h("li", {}, "The data is synthetic and clean. Real files are messier: see Correctness."))));
 }
 
@@ -1058,6 +1081,7 @@ function viewConclusions() {
   out.push(card("What this data doesn't show",
     h("ul", {},
       h("li", {}, `One machine (${shortCpu(D.machine.cpu?.host_model || D.machine.cpu?.model)}), CPU only, warm file cache. Other hardware, a cold cache or a network drive can change the order.`),
+      hybridNote() ? h("li", {}, hybridNote().text) : null,
       h("li", {}, "Synthetic, clean data with 11 columns. Wide files, long text fields or unusual encodings are not covered, beyond the small messy-CSV check."),
       h("li", {}, "Idiomatic commands as written here. A tool's author may know a faster way; contributions are welcome."),
       h("li", {}, "Default settings. Tuning (more memory, other thread counts, indexes, a database file instead of CSV) is left out on purpose."))));
