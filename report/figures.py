@@ -21,7 +21,7 @@ from plotnine import (
 
 from mizani.bounds import squish
 
-from report.data import ROOT, latest_run, load, load_messy, messy_for, run_in_repo, task_titles
+from report.data import ROOT, hidden_tools, latest_run, load, load_messy, messy_for, run_in_repo, task_titles
 from report.style import ACCENT, BLUE_RAMP, INK, STATUS, TOOL_ORDER, bench_theme, label
 
 FIG = ROOT / "report" / "figures"
@@ -292,9 +292,11 @@ def update_readme(cells: pl.DataFrame, run: Path) -> None:
 def main(argv: list[str]) -> int:
     run = Path(argv[0]).resolve() if argv else latest_run()
     cells, _, env = load(run)
+    hidden = hidden_tools()
+    cells = cells.filter(~pl.col("tool").is_in(list(hidden)))
     FIG.mkdir(parents=True, exist_ok=True)
     messy_dir = messy_for(run)
-    m = load_messy(messy_dir) if messy_dir else None
+    m = load_messy(messy_dir).filter(~pl.col("tool").is_in(list(hidden))) if messy_dir else None
     for mode in MODES:
         plots = {
             "relative": relative(cells, env, mode),

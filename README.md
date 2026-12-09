@@ -55,9 +55,6 @@ Median wall-clock time with default threads, at 1M rows (Return 1 reads no data)
 | VisiData | 367 ms | 4.47 s | 10.6 s | 12 s | 5.58 s | 5.43 s |
 | sqlite-utils | 356 ms | 15.3 s | 15.6 s | 17.5 s | 15.6 s | 15.5 s |
 | csvkit | 662 ms | 1.34 s | 114 s | 115 s | 115 s | 115 s |
-| rush sql | 696 ms | error | error | error | error | error |
-| rush run dplyr | 471 ms | error | error | error | error | error |
-| rush run data.table | 495 ms | error | error | error | error | error |
 <!-- results:end -->
 
 <details><summary>More figures</summary>

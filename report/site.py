@@ -32,20 +32,12 @@ from pathlib import Path
 
 import polars as pl
 
-from report.data import RENAMED, ROOT, latest_run, load_machine, load_messy, messy_for, renamed, run_in_repo
+from report.data import RENAMED, ROOT, hidden_tools, latest_run, load_machine, load_messy, messy_for, renamed, run_in_repo
 from bench.run import load_tool
 from report.style import TOOL_LABEL, TOOL_ORDER
 
 SITE = ROOT / "site"
 RUNS_FILE = ROOT / "report" / "site-runs.txt"
-HIDDEN_FILE = ROOT / "report" / "site-hidden-tools.txt"
-
-
-def hidden_tools() -> set[str]:
-    """Tools the site leaves out for now (report/site-hidden-tools.txt)."""
-    if not HIDDEN_FILE.exists():
-        return set()
-    return {l.split("#")[0].strip() for l in HIDDEN_FILE.read_text().splitlines()} - {""}
 
 KIND = {
     # SQL engine: the tool runs the query itself. SQL front end: it hands the query to an embedded engine
