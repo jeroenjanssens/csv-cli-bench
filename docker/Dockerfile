@@ -128,7 +128,11 @@ COPY docker/tools.lock docker/infra.lock docker/r.lock /opt/tools/
 # tool store and caches live in the image, so runs need no network.
 # RENV_PATHS_ROOT: renv's package cache (the tool library links into it) must
 # not be in /root, which other users can't read.
-ENV IR_EXCLUDE_NEWER=${PACKAGES_DATE} \
+# IR_LATEST_RESOLUTION_MAX_AGE_SECONDS: ir resolves "the latest version" again once
+# its cached resolution is older than this, which needs the network that runs don't
+# have. IR_EXCLUDE_NEWER pins "latest" to a date, so the cached one stays correct.
+ENV IR_LATEST_RESOLUTION_MAX_AGE_SECONDS=3153600000 \
+    IR_EXCLUDE_NEWER=${PACKAGES_DATE} \
     IR_TOOL_STORE_DIR=/opt/ir/tools \
     IR_CACHE_DIR=/opt/ir/cache \
     RENV_PATHS_ROOT=/opt/ir/renv

@@ -6,6 +6,12 @@ version = "rush --version"
 # several threads.
 multithreaded = true
 interface = "R (data.table)"
+# ir (which runs rush's R scripts) resolves packages again once a cached
+# resolution of "the latest version" is older than its maximum age, and the
+# container has no network: rush then fails ("dependency resolution failed").
+# IR_EXCLUDE_NEWER pins "latest" to a date, so a cached resolution stays
+# correct; a long maximum age keeps ir offline.
+env = { IR_LATEST_RESOLUTION_MAX_AGE_SECONDS = "3153600000" }
 
 [single]
 env = { R_DATATABLE_NUM_THREADS = "1" }
