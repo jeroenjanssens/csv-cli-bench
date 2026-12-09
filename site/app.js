@@ -52,9 +52,10 @@ function logTicks(lo, hi) {
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 const METRICS = {
-  wall: {key: "median", label: "Wall-clock time", fmt: fmtTime, ci: true},
-  cpu: {key: "cpu", label: "CPU time (user + system)", fmt: fmtTime, ci: false},
-  rss: {key: "rss", label: "Peak memory", fmt: fmtBytes, ci: false},
+  // label: as on the Metric buttons; term: the same in a sentence.
+  wall: {key: "median", label: "Wall time", term: "wall time", fmt: fmtTime, ci: true},
+  cpu: {key: "cpu", label: "CPU time", term: "CPU time", fmt: fmtTime, ci: false},
+  rss: {key: "rss", label: "Peak memory", term: "peak memory", fmt: fmtBytes, ci: false},
 };
 const BAD = new Set(["wrong", "error", "timeout", "oom"]);
 
@@ -108,7 +109,9 @@ const value = (c) => c && c.status === "ok" ? c[METRICS[state.metric].key] : nul
 // only the kinds selected there.
 const relSelected = () => state.view === "overview" && state.relSelected && !!state.kinds;
 const basePool = () => relSelected() ? shownTools() : D.tools;
-const fastestName = () => relSelected() ? "the fastest selected tool" : "the fastest";
+// What a ratio is relative to, in the words of the chosen metric: "the lowest peak memory (of the selected tools)".
+const lowestOf = () => `the lowest ${METRICS[state.metric].term}${relSelected() ? " of the selected tools" : ""}`;
+const timesLowest = () => `times the lowest${relSelected() ? " of the selected tools" : ""}`;
 function best(task, size = state.size, mode = state.mode) {
   const vs = basePool().map((t) => value(cell(t.id, task, size, mode))).filter((v) => v > 0);
   return vs.length ? Math.min(...vs) : null;
@@ -185,7 +188,7 @@ function cellTip(c) {
   const nodes = [h("div", {class: "k"}, `${t.label} · ${k.short} · ${fmtRows(c.size)} rows`)];
   if (c.status === "ok") {
     const m = METRICS[state.metric];
-    nodes.push(h("div", {class: "v"}, m.fmt(value(c)), " ", h("span", {class: "k"}, `${fmtRatio(ratio(c))}× ${fastestName()}`)));
+    nodes.push(h("div", {class: "v"}, m.fmt(value(c)), " ", h("span", {class: "k"}, `${fmtRatio(ratio(c))}× ${lowestOf()}`)));
     if (m.ci) nodes.push(h("div", {class: "k"}, `95% CI ${fmtTime(c.ci_lo)} – ${fmtTime(c.ci_hi)}${c.ci_exact ? "" : " (range: too few runs)"} · ${plural(c.n, "run")}`));
     if (c.in_file_order === false) nodes.push(h("div", {class: "k"}, "Rows not in file order (allowed for this task)"));
   } else {
@@ -332,7 +335,7 @@ function viewOverview() {
     h("label", {class: "toggle", title: state.kinds ? "" : "Select one or more kinds first"},
       h("input", {type: "checkbox", checked: state.relSelected, disabled: !state.kinds,
         onchange: (e) => { state.relSelected = e.target.checked; render(); }}),
-      " Compare with the fastest of the selected tools"));
+      " Compare with the lowest of the selected tools"));
 
   // Leaderboard
   let sortKey = "score", asc = true;
@@ -342,9 +345,9 @@ function viewOverview() {
     {id: "tool", label: "Tool", sort: (t) => t.label},
     {id: "kind", label: "Kind", sort: (t) => t.kind},
     {id: "interface", label: "Interface", sort: (t) => toolInterface(t)},
-    {id: "score", label: `Times slower than ${fastestName()} (geometric mean)`, sort: (t) => toolScore(t.id).gm ?? Infinity},
+    {id: "score", label: `${METRICS[state.metric].label}: ${timesLowest()} (geometric mean)`, sort: (t) => toolScore(t.id).gm ?? Infinity},
     {id: "solved", label: "Tasks solved", sort: (t) => -coverage(t.id).ok},
-    {id: "startup", label: "Startup", num: true, sort: (t) => value(cell(t.id, "t00_one", sizes[0], "multi")) ?? Infinity},
+    {id: "startup", label: "Startup (wall time)", num: true, sort: (t) => value(cell(t.id, "t00_one", sizes[0], "multi")) ?? Infinity},
     {id: "messy", label: "Messy CSV", num: true, sort: (t) => -messyScore(t.id).pass},
     {id: "version", label: "Version", sort: (t) => t.version},
   ];
@@ -386,11 +389,11 @@ function viewOverview() {
   view.replaceChildren(
     h("h1", {}, "Command-line tools for CSV, benchmarked"),
     h("p", {class: "lede"}, `${D.tools.length} tools, ${dataTasks.length + 1} tasks, from ${fmtRows(sizes[0])} to ${fmtRows(sizes.at(-1))} rows. `,
-      `Every answer is validated before it is timed. Showing ${m.label.toLowerCase()} at ${fmtRows(state.size)} rows, `,
+      `Every answer is validated before it is timed. Showing ${m.term} at ${fmtRows(state.size)} rows, `,
       state.mode === "multi" ? "default threads." : "one thread."),
     h("div", {class: "card"},
       h("h2", {}, "Ranking"),
-      h("p", {class: "muted"}, `Ranked by the geometric mean of each tool's time relative to ${relSelected() ? "the fastest of the selected tools" : "the fastest tool"}, per task, `,
+      h("p", {class: "muted"}, `Ranked by the geometric mean of each tool's ${m.term} relative to ${lowestOf()} for each task, `,
         "over the tasks the tool solves. A tool that solves few tasks can rank high: read the ranking together with ",
         h("em", {}, "Tasks solved"), ". ", h("a", {href: link("about", "faq")}, "Why doesn't the first tool show 1.0×?"),
         " Startup is the time to print the value 1, which dominates at small sizes. ",
@@ -406,7 +409,7 @@ function heatLegend() {
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
   const stops = dark ? [...ramp].reverse().slice(1) : ramp;
   return h("div", {class: "legend"},
-    h("span", {}, `Times slower than ${fastestName()}: 1 `, h("span", {class: "ramp", style: `background:linear-gradient(90deg,${stops.join(",")})`}), " 100+"),
+    h("span", {}, `${METRICS[state.metric].label}, ${timesLowest()}: 1 `, h("span", {class: "ramp", style: `background:linear-gradient(90deg,${stops.join(",")})`}), " 100+"),
     h("span", {}, h("span", {class: "swatch", style: "background:var(--empty)"}), "– not supported"),
     D.tools.some((t) => dataTasks.some((k) => pending(t.id, k.id, cell(t.id, k.id)))) ? h("span", {}, "… not measured yet (run in progress)") : null,
     h("span", {}, h("span", {class: "swatch", style: "background:color-mix(in srgb, var(--bad) 25%, var(--surface))"}), "✗ wrong, error or timeout"),
@@ -486,7 +489,7 @@ function viewTask() {
         Plot.dot(rows, {x: "v", y: "label", r: 4.5, fill: css("--accent"), stroke: css("--surface"), strokeWidth: 1.5}),
         state.dotLabels ? Plot.text(rows, {x: (d) => m.ci ? Math.max(d.ci_hi, d.v) : d.v, y: "label", text: (d) => `${m.fmt(d.v)} · ${plural(d.n, "run")}${d.ci_exact ? "" : "*"}`, dx: 38, textAnchor: "start", fill: "currentColor"}) : null,
         Plot.tip(rows, Plot.pointerY({x: "v", y: "label", title: (d) =>
-          `${d.label}: ${m.fmt(d.v)} (${fmtRatio(ratio(d))}× the fastest)` +
+          `${d.label}: ${m.fmt(d.v)} (${fmtRatio(ratio(d))}× ${lowestOf()})` +
           (m.ci ? `\n95% CI ${fmtTime(d.ci_lo)} – ${fmtTime(d.ci_hi)}, ${plural(d.n, "run")}` : "")})),
       ],
     });
@@ -567,14 +570,14 @@ function viewTool() {
     t.version_output ? h("details", {}, h("summary", {}, "What the tool reports about itself"),
       h("pre", {class: "sql"}, t.version_output)) : null,
     h("p", {}, `At ${fmtRows(state.size)} rows: solves ${cov.ok} of ${dataTasks.length} tasks`,
-      cov.bad ? `, fails ${cov.bad}` : "", s.gm ? `; ${fmtRatio(s.gm)}× the fastest tool on average (geometric mean).` : ".",
+      cov.bad ? `, fails ${cov.bad}` : "", s.gm ? `; ${fmtRatio(s.gm)}× ${lowestOf()} on average (geometric mean over its tasks).` : ".",
       ms.total ? ` Messy CSV: ${ms.pass} of ${ms.total} quirks handled.` : ""),
     t.notes ? h("div", {class: "notes"}, h("h3", {}, "Notes"), t.notes.split("\n\n").map((p) => h("p", {}, p))) : null);
 
   // Per task: every size, with the selected one in bold.
   const table = h("table", {class: "data"},
     h("thead", {}, h("tr", {}, h("th", {}, "Task"), sizes.map((sz) => h("th", {class: "num"}, `${fmtRows(sz)} rows`)),
-      h("th", {class: "num"}, "× fastest"), h("th", {}, "Interface"), h("th", {}, "Command"))),
+      h("th", {class: "num"}, `× ${lowestOf()}`), h("th", {}, "Interface"), h("th", {}, "Command"))),
     h("tbody", {}, D.tasks.map((k) => {
       const cur = cell(id, k.id);
       return h("tr", {},
@@ -605,11 +608,11 @@ function viewTool() {
       .map((r) => ({task: r.k.short, multi: r.a.median, single: r.b.median}));
     if (rows.length) {
       threads = h("div", {class: "card"}, h("h2", {}, "Default threads vs one thread"),
-        h("p", {class: "muted"}, `Wall-clock time at ${fmtRows(state.size)} rows. Filled: default threads. Open: pinned to one CPU, with the tool's own thread setting.`),
+        h("p", {class: "muted"}, `Wall time at ${fmtRows(state.size)} rows (whatever the metric). Filled: default threads. Open: pinned to one CPU, with the tool's own thread setting.`),
         h("figure", {class: "plot"}, Plot.plot({
           width: Math.min(1000, view.clientWidth - 40), height: 40 + 24 * rows.length, marginLeft: 150, marginRight: 60,
           style: {fontSize: "12px", background: "transparent"},
-          x: {type: "log", label: "Wall-clock time (log scale) →", grid: true, tickFormat: fmtTime,
+          x: {type: "log", label: "Wall time (log scale) →", grid: true, tickFormat: fmtTime,
             ticks: logTicks(d3.min(rows, (r) => Math.min(r.multi, r.single)), d3.max(rows, (r) => Math.max(r.multi, r.single)))},
           y: {domain: rows.map((r) => r.task), label: null},
           marks: [
@@ -757,21 +760,23 @@ function faqCard() {
   const fastestOn = solved.filter((t) => ratio(cell(top.id, t.id)) === 1).length;
   const worst = solved.map((t) => ({t, r: ratio(cell(top.id, t.id))})).sort((a, b) => b.r - a.r)[0];
   const second = tools[1] ? toolScore(tools[1].id) : null;
-  const scen = `at ${fmtRows(state.size)} rows, ${state.mode === "multi" ? "default threads" : "one thread"}, ${METRICS[state.metric].label.toLowerCase()}`;
+  const M = METRICS[state.metric];
+  const scen = `at ${fmtRows(state.size)} rows, ${state.mode === "multi" ? "default threads" : "one thread"}, ${M.term}`;
   const qa = [
     ["Why doesn't the first tool in the ranking show 1.0×?",
-      [`Because its number is not "times slower than the first tool". For every task, each tool is compared with the fastest tool `,
-       `for that task, and the ranking is the geometric mean of those ratios over the tasks the tool solves. A tool only gets 1.0× `,
-       `if it is the fastest at every task it does, and none is.`],
-      s.gm ? [`Right now (${scen}): ${top.label} ranks first with ${fmtRatio(s.gm)}×. It is the fastest at ${fastestOn} of the `,
-       `${solved.length} tasks it solves; further from the fastest at others`,
-       worst && worst.r > 1 ? ` (most at ${worst.t.short}: ${fmtRatio(worst.r)}× the fastest tool for it)` : "", `. `,
+      [`Because its number is not "times the first tool". For every task, each tool's ${M.term} is compared with the lowest ${M.term} `,
+       `of any tool for that task, and the ranking is the geometric mean of those ratios over the tasks the tool solves. A tool only `,
+       `gets 1.0× if it has the lowest ${M.term} at every task it does, and none has.`],
+      s.gm ? [`Right now (${scen}): ${top.label} ranks first with ${fmtRatio(s.gm)}×. It has the lowest ${M.term} at ${fastestOn} of the `,
+       `${solved.length} tasks it solves, and more at the others`,
+       worst && worst.r > 1 ? ` (most at ${worst.t.short}: ${fmtRatio(worst.r)}× the lowest ${M.term} for it)` : "", `. `,
        second && second.gm ? `${tools[1].label} comes second with ${fmtRatio(second.gm)}×. ` : "",
-       `So read ${fmtRatio(s.gm)}× as "on average ${Math.round((s.gm - 1) * 100)}% slower than the best tool for each job".`] : null],
+       `So read ${fmtRatio(s.gm)}× as "on average ${Math.round((s.gm - 1) * 100)}% ${state.metric === "wall" ? "slower" : `more ${M.term}`} than the best tool for each job".`] : null],
     ["What does a number in the heatmap mean?",
-      [`How many times slower the tool is than the fastest tool for that task, at the chosen size, threads and metric: 1.0 is the fastest. `,
+      [`The tool's ${M.term} divided by the lowest ${M.term} of any tool for that task, at the chosen size and threads: 1.0 is the lowest. `,
+       `The Metric buttons choose wall time (how long you wait), CPU time (user plus system time, over all threads) or peak memory. `,
        `Hover over a cell for the time itself, its confidence interval, the number of runs and the exact command. On the overview, `,
-       `"Compare with the fastest of the selected tools" makes 1.0 the fastest of the kinds you selected instead.`]],
+       `"Compare with the lowest of the selected tools" makes 1.0 the lowest of the kinds you selected instead.`]],
     ["Why a geometric mean, and not an average of times?",
       [`Tasks take very different times, so an average of times would mostly measure the slowest tasks. Ratios put every task on `,
        `the same footing, and the geometric mean is the average that fits ratios: being 2× slower on one task and 2× faster on `,
@@ -904,7 +909,7 @@ function viewConclusions() {
   out.push(card("What this covers",
     p(`${D.tools.length} tools, ${dataTasks.length} tasks on data plus one that measures startup, at ${listText(sizes.map(fmtRows))} rows, `,
       `on ${machineSummary(D.machine)}. Every cell was validated before it was timed, then timed in ${plural(m.rounds, "round")}. `,
-      `Unless a section says otherwise, the numbers are medians of wall-clock time with each tool's default threads.`),
+      `Unless a section says otherwise, the numbers are medians of wall time with each tool's default threads.`),
     pendingSizes.length || pendL ? p(h("strong", {}, "The run is still in progress. "),
       pendingSizes.length ? `${listText(pendingSizes.map(fmtRows))} rows are not measured yet. ` : "",
       pendL ? `At ${fmtRows(L)} rows, ${plural(pendL, "cell")} that tools support are not measured yet, so statements about ${fmtRows(L)} rows leave those out. ` : "",
@@ -927,7 +932,7 @@ function viewConclusions() {
   if (rS.length && rL.length && S !== L) {
     const row = (r, i) => [h("span", {}, `${i + 1}. `, tl(r.id)), `${fmtRatio(r.gm)}×`, `${r.n}`];
     out.push(card(`Overall: ${fmtRows(S)} against ${fmtRows(L)} rows`,
-      p(`The ranking is the geometric mean of each tool's time relative to the fastest tool for each task, over the tasks it solves `,
+      p(`The ranking is the geometric mean of each tool's wall time relative to the fastest tool for each task, over the tasks it solves `,
         `(`, h("a", {href: link("about", "faq")}, "why the first tool isn't 1.0×"), `). It changes with size:`),
       h("div", {class: "grid2"},
         h("div", {}, h("h3", {}, `${fmtRows(S)} rows`), table(["Tool", "Score", "Tasks"], rS.slice(0, 5).map(row))),
