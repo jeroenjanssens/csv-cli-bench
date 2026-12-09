@@ -38,6 +38,14 @@ from report.style import TOOL_LABEL, TOOL_ORDER
 
 SITE = ROOT / "site"
 RUNS_FILE = ROOT / "report" / "site-runs.txt"
+HIDDEN_FILE = ROOT / "report" / "site-hidden-tools.txt"
+
+
+def hidden_tools() -> set[str]:
+    """Tools the site leaves out for now (report/site-hidden-tools.txt)."""
+    if not HIDDEN_FILE.exists():
+        return set()
+    return {l.split("#")[0].strip() for l in HIDDEN_FILE.read_text().splitlines()} - {""}
 
 KIND = {
     # SQL engine: the tool runs the query itself. SQL front end: it hands the query to an embedded engine
@@ -133,10 +141,12 @@ def tool_notes(path: Path) -> str:
 def build(run: Path) -> dict:
     env = json.loads((run / "env.json").read_text())
     env["tools"] = {RENAMED.get(k, k): v for k, v in env.get("tools", {}).items()}
+    hidden = hidden_tools()
     cells = [json.loads(line) for line in (run / "cells.jsonl").read_text().splitlines()]
     for c in cells:
         c["tool"] = RENAMED.get(c["tool"], c["tool"])
-    runs = renamed(pl.read_parquet(run / "measurements.parquet"))
+    cells = [c for c in cells if c["tool"] not in hidden]
+    runs = renamed(pl.read_parquet(run / "measurements.parquet")).filter(~pl.col("tool").is_in(list(hidden)))
     tasks = tomllib.loads((ROOT / "tasks" / "tasks.toml").read_text())
 
     per = {}
@@ -184,7 +194,7 @@ def build(run: Path) -> dict:
 
     spec = load_machine(run)
     messy_dir = messy_for(run, spec)
-    messy = load_messy(messy_dir).to_dicts() if messy_dir else []
+    messy = [m for m in (load_messy(messy_dir).to_dicts() if messy_dir else []) if m["tool"] not in hidden]
     quirks = {}
     if messy_dir and (ROOT / "data" / "messy" / "INDEX.tsv").exists():
         quirks = dict(line.split("\t", 1) for line in (ROOT / "data" / "messy" / "INDEX.tsv").read_text().splitlines())
