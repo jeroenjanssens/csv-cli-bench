@@ -16,7 +16,9 @@ env = { DOTNET_PROCESSOR_COUNT = "1" }
 # ConvertTo-Csv writes the result, quoting every field. -cmatch: -match
 # ignores case. There is no join cmdlet: t16 and t17 build a hashtable from
 # the small side and look up every row, the usual way. -NoProfile: no
-# profile scripts.
+# profile scripts. Select-Object -Unique (t15, t27) compares each object with
+# the ones kept so far, so its time grows with the square of the rows: t27,
+# where every row is distinct but 10%, goes over the time limit at 100K rows.
 [tasks]
 t00_one = "pwsh -NoProfile -Command '1'"
 t01_count = "pwsh -NoProfile -Command '(Import-Csv {{data}} | Measure-Object).Count'"

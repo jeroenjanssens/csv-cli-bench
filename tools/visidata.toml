@@ -13,7 +13,9 @@ interface = "command log"
 # decimals: --disp-float-fmt '{}' shows them in full. Columns are text until
 # a command gives them a type (type-int, type-float), as in an interactive
 # session. Totals come from freq-summary (zF), group-bys from frequency
-# tables (F) with aggregators.
+# tables (F) with aggregators. The anti-join (t22) is a `diff` join, which keeps
+# the keys found in only one of the sheets, from either side: the rows that
+# come from the keys file (no id) are dropped after it. No RANK (t31).
 [tasks]
 t00_one = "vd -N -b {{one}} -of csv -o -"
 t01_count = "vd -N -b --disp-float-fmt '{}' -p tools/visidata/t01_count.vd data={{data}} -of csv -o -"
