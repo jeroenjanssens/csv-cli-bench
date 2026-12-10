@@ -166,7 +166,9 @@ the host, and only read the committed results.
    is deterministic, given a seed, a generator version and pinned packages.
 2. **Validation:** each cell runs once. Its CSV output is compared with a
    reference computed in DuckDB and cross-checked with Polars
-   (`bench/reference.py`). Only cells that pass are timed.
+   (`bench/reference.py`). Above 1M rows the reference comes from DuckDB
+   alone and large outputs are compared in DuckDB, on disk
+   (`bench/compare_large.py`). Only cells that pass are timed.
 3. **Timing:** hyperfine runs every valid cell, measuring wall time, CPU
    time and peak memory. Output goes through a pipe. The order is shuffled
    and repeated over several rounds. Single-threaded mode pins the process

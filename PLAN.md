@@ -254,6 +254,26 @@ CSV, sort rows when the task leaves order undefined, compare floats with a
 relative tolerance of 1e-9, and treat an empty string and NA as one
 consistent value. Results that fail are reported as ✗, not timed.
 
+Above 1M rows (10M and 100M), holding the output and the reference in
+Python lists would take several times the data size in memory, which
+killed the harness. So there (`bench/compare_large.py`):
+
+- The reference comes from DuckDB only, computed once per task and size and
+  kept as Parquet on disk. The same queries are cross-checked with Polars
+  at every size up to 1M.
+- A result of at most 100K rows (scalars, group-bys) is compared as above.
+- A larger one is compared in DuckDB, on a database file that can spill to
+  disk. Values are normalized the same way (missing, numbers, true/false),
+  but numbers are rounded to 6 decimals instead of compared with a relative
+  tolerance. These outputs hold the input's values (at most 2 decimals) or
+  products of them, so 6 decimals absorbs float noise. Rows are compared as
+  multisets (EXCEPT ALL, both ways); for sorts, the sort columns are
+  compared position by position.
+
+A differential test (`tests/test_compare.py`) checks that both comparisons
+give the same verdict on right, shuffled, truncated, mutated and
+duplicated outputs.
+
 ### Statistics and presentation of numbers
 
 - **Per cell:** median, with a bootstrap 95% CI (or IQR), min, CPU time

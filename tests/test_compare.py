@@ -54,3 +54,37 @@ def test_scalar_one():
         assert check_scalar_one(out) is None, out
     for out in ("", "2\n", "a\nb\n1\n"):
         assert check_scalar_one(out) is not None, out
+
+
+def test_compare_large_matches_compare(tmp_path):
+    """The on-disk comparison (above 1M rows) gives the same verdicts as compare()."""
+    import random
+    import tomllib
+    from pathlib import Path
+
+    from bench.compare import compare, parse_csv
+    from bench.compare_large import References, compare_large
+    from bench.reference import duckdb_reference
+
+    from datagen.generate import data_path, generate, generate_lookups, generate_variants
+
+    data = data_path(tmp_path, 1000)
+    generate(1000, data)
+    generate_lookups(1000, tmp_path)
+    generate_variants(1000, tmp_path)
+    tasks = tomllib.loads((Path(__file__).parent.parent / "tasks" / "tasks.toml").read_text())
+    refs, rng = References(), random.Random(0)
+    for tid in ("t03_select", "t09_sort_num", "t10_sort_multi", "t20_na_fill", "t28_rename"):
+        task = tasks[tid]
+        exp = duckdb_reference(task["reference_sql"], data)
+        shuffled = exp.rows[:]
+        rng.shuffle(shuffled)
+        mutated = [r[:] for r in exp.rows]
+        mutated[5][1] += "x"
+        for rows in (exp.rows, shuffled, exp.rows[:-1], mutated, exp.rows[:-1] + exp.rows[:1]):
+            p = tmp_path / "out.csv"
+            p.write_text(",".join(exp.header) + "\n" + "".join(",".join(r) + "\n" for r in rows))
+            old = compare(parse_csv(p.read_text()), exp, ordered=task.get("ordered", False),
+                          order_by=task.get("order_by"), check_header=task.get("check_header", False))
+            new, _ = compare_large(p, refs.get(tid, task, data), task, tmp_path)
+            assert (old is None) == (new is None), (tid, old, new)

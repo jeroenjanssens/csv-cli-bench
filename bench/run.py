@@ -34,6 +34,7 @@ import os
 import platform
 import random
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -45,7 +46,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from bench import machine
-from bench.compare import check_scalar_one, compare, parse_csv
+from bench.compare import Table, check_scalar_one, compare, parse_csv
+from bench.compare_large import SMALL_ROWS, References, compare_large, small_table
 from bench.reference import lookups, reference
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -161,20 +163,27 @@ def pinned(argv: list[str], mode: str, cpu: int) -> list[str]:
     return ["taskset", "-c", str(cpu), *argv] if mode == "single" else argv
 
 
+LARGE = int(os.environ.get("BENCH_LARGE_ROWS", 1_000_000))  # above this many rows, validate on disk (bench.compare_large)
+
+
 def validate(cell: Cell, task: dict, data: Path, refs: dict, args, cpu: int) -> None:
     argv = pinned(shlex.split(cell.command), cell.mode, cpu)
     env = {**os.environ, **cell.env}
-    with tempfile.TemporaryFile() as out:
-        start = time.perf_counter()
-        try:
-            proc = run_group(argv, args.timeout, stdout=out, stderr=subprocess.PIPE, env=env)
-        except subprocess.TimeoutExpired:
-            cell.status, cell.detail = "timeout", f"over {args.timeout} s"
-            return
-        except OSError as e:  # not installed, not executable, ...
-            cell.status, cell.detail = "error", f"could not run {argv[0]}: {e}"
-            return
-        cell.validation_seconds = time.perf_counter() - start
+    large = cell.size > LARGE and task.get("check") != "scalar_one"
+    tmpdir = Path(tempfile.mkdtemp(prefix="bench-out-"))
+    try:
+        out_path = tmpdir / "out.csv"
+        with out_path.open("w+b") as out:
+            start = time.perf_counter()
+            try:
+                proc = run_group(argv, args.timeout, stdout=out, stderr=subprocess.PIPE, env=env)
+            except subprocess.TimeoutExpired:
+                cell.status, cell.detail = "timeout", f"over {args.timeout} s"
+                return
+            except OSError as e:  # not installed, not executable, ...
+                cell.status, cell.detail = "error", f"could not run {argv[0]}: {e}"
+                return
+            cell.validation_seconds = time.perf_counter() - start
         if proc.returncode in (-9, 137):
             cell.status, cell.detail = "oom", "killed (SIGKILL), most likely the memory limit"
             return
@@ -182,25 +191,56 @@ def validate(cell: Cell, task: dict, data: Path, refs: dict, args, cpu: int) -> 
             cell.status = "error"
             cell.detail = f"exit {proc.returncode}: {proc.stderr.decode(errors='replace')[-500:]}"
             return
-        out.seek(0)
-        text = out.read().decode("utf-8", errors="replace")
-    if task.get("check") == "scalar_one":
-        problem = check_scalar_one(text)
-    else:
-        key = (cell.task, str(data))  # by file: messy files all have size 0
-        if key not in refs:
-            refs[key] = reference(cell.task, task, data)
-        problem = compare(parse_csv(text), refs[key], ordered=task.get("ordered", False),
-                          order_by=task.get("order_by"), rel_tol=task.get("rel_tol", 1e-9),
-                          header_optional=task.get("header_optional", False),
-                          check_header=task.get("check_header", False))
+        in_order = None
+        if large:
+            problem, in_order = _check_large(cell, task, data, refs, out_path, tmpdir)
+        else:
+            text = out_path.read_text(encoding="utf-8", errors="replace")
+            if task.get("check") == "scalar_one":
+                problem = check_scalar_one(text)
+            else:
+                key = (cell.task, str(data))  # by file: messy files all have size 0
+                if key not in refs:
+                    refs[key] = reference(cell.task, task, data)
+                problem = _compare_small(text, refs[key], task)
+                if not problem and task.get("note_file_order"):
+                    in_order = compare(parse_csv(text), refs[key], ordered=True,
+                                       rel_tol=task.get("rel_tol", 1e-9)) is None
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
     if problem:
         cell.status, cell.detail = "wrong", problem
     else:
         cell.status = "ok"
         if task.get("note_file_order"):
-            cell.in_file_order = compare(parse_csv(text), refs[key], ordered=True,
-                                         rel_tol=task.get("rel_tol", 1e-9)) is None
+            cell.in_file_order = in_order
+
+
+def _compare_small(text: str, ref: Table, task: dict) -> str | None:
+    return compare(parse_csv(text), ref, ordered=task.get("ordered", False),
+                   order_by=task.get("order_by"), rel_tol=task.get("rel_tol", 1e-9),
+                   header_optional=task.get("header_optional", False),
+                   check_header=task.get("check_header", False))
+
+
+def _check_large(cell: Cell, task: dict, data: Path, refs: dict, out_path: Path, tmpdir: Path) -> tuple[str | None, bool | None]:
+    """Above 1M rows: DuckDB-only references kept as Parquet, and large results compared in DuckDB."""
+    if "large" not in refs:
+        refs["large"] = References()
+    ref = refs["large"].get(cell.task, task, data)
+    path, header, n = ref
+    if n > SMALL_ROWS:
+        return compare_large(out_path, ref, task, tmpdir, want_file_order=task.get("note_file_order", False))
+    # A small result (scalars, group-bys): the usual comparison, unless the output is far too large to be right.
+    if out_path.stat().st_size > 512 * 1024 * 1024:
+        return f"{out_path.stat().st_size / 1e6:,.0f} MB of output for a result of {n:,} rows", None
+    text = out_path.read_text(encoding="utf-8", errors="replace")
+    expected = small_table(path, header)
+    problem = _compare_small(text, expected, task)
+    in_order = None
+    if not problem and task.get("note_file_order"):
+        in_order = compare(parse_csv(text), expected, ordered=True, rel_tol=task.get("rel_tol", 1e-9)) is None
+    return problem, in_order
 
 
 def hyperfine_args(cell: Cell, args) -> list[str]:
@@ -422,6 +462,10 @@ def main(argv: list[str] | None = None) -> int:
     for size, batch in batches.items():
         data = args.data / f"rows_{size}.csv"
         rng.shuffle(batch)
+        # References of one size only: at 10M rows and more they are large.
+        if "large" in refs:
+            refs["large"].clear()
+        refs = {k: v for k, v in refs.items() if k == "large"}
 
         # Validate.
         for cell in batch:

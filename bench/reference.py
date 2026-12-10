@@ -32,6 +32,12 @@ def _q(path: Path) -> str:
 def duckdb_reference(sql: str, data: Path) -> Table:
     con = duckdb.connect()
     con.execute("SET threads TO 4")
+    add_views(con, data)
+    return _run(con, sql)
+
+
+def add_views(con: duckdb.DuckDBPyConnection, data: Path) -> None:
+    """The views a reference_sql reads: data (with the explicit schema), its join targets and variants."""
     columns = ", ".join(f"'{name}': '{kind}'" for name, kind in DUCKDB_COLUMNS.items())
     con.execute(
         f"CREATE VIEW data AS SELECT * FROM read_csv('{_q(data)}', header = true, "
@@ -39,7 +45,7 @@ def duckdb_reference(sql: str, data: Path) -> Table:
     )
     lk = lookups(data)
     if not (lk["lookup_small"].exists() and lk["keys"].exists()):
-        return _run(con, sql)  # the messy-CSV files have no join targets
+        return  # the messy-CSV files have no join targets
     con.execute(f"CREATE VIEW lookup_small AS SELECT * FROM read_csv('{_q(lk['lookup_small'])}', "
                 "columns = {'key': 'VARCHAR', 'label': 'VARCHAR'})")
     con.execute(f"CREATE VIEW keys AS SELECT * FROM read_csv('{_q(lk['keys'])}', "
@@ -48,7 +54,6 @@ def duckdb_reference(sql: str, data: Path) -> Table:
         if lk[name].exists():
             con.execute(f"CREATE VIEW {name} AS SELECT * FROM read_csv('{_q(lk[name])}', header = true, "
                         f"columns = {{{columns}}}, nullstr = '')")
-    return _run(con, sql)
 
 
 def _run(con: duckdb.DuckDBPyConnection, sql: str) -> Table:
