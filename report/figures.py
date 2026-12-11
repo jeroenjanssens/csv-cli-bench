@@ -62,7 +62,12 @@ def tools_in(df: pl.DataFrame) -> list[str]:
 
 
 def largest_size(cells: pl.DataFrame) -> int:
-    return cells.filter(pl.col("status") == "ok")["size"].max()
+    """The largest size every tool has reached (a cell there, even skipped): no half-measured size while a run is in progress."""
+    tools = set(cells.filter(pl.col("status") == "ok")["tool"])
+    for size in sorted(set(cells.filter(pl.col("status") == "ok")["size"]), reverse=True):
+        if tools <= set(cells.filter((pl.col("size") == size) & (pl.col("task") != "t00_one"))["tool"]):
+            return size
+    return cells.filter(pl.col("status") == "ok")["size"].min()
 
 
 def ranking(cells: pl.DataFrame, size: int) -> list[str]:
@@ -184,8 +189,9 @@ THREAD_TASKS = ["t01_count", "t05_filter_num", "t09_sort_num", "t13_groupby_low"
 
 def threads(cells: pl.DataFrame, env: dict, mode: str) -> ggplot:
     ink = INK[mode]
-    size = largest_size(cells)
-    multi_tools = cells.filter(pl.col("mode") == "single")["tool"].unique().to_list()
+    singles = cells.filter((pl.col("mode") == "single") & (pl.col("status") == "ok"))
+    size = min(largest_size(cells), singles["size"].max())  # one thread is measured up to a smaller size
+    multi_tools = singles["tool"].unique().to_list()
     df = with_labels(cells.filter((pl.col("status") == "ok") & (pl.col("size") == size)
                                   & pl.col("task").is_in(THREAD_TASKS) & pl.col("tool").is_in(multi_tools)))
     df = df.with_columns((pl.col("wall_median") * 1000).alias("ms"),
