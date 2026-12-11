@@ -7,10 +7,12 @@ See [PLAN.md](PLAN.md) for the design and the methodology.
 
 ## Results so far
 
-> **A run in progress.** 34 tools, 32 tasks, 3 rounds, on an Intel Core
+> **A run in progress.** 31 tools, 32 tasks, 3 rounds, on an Intel Core
 > i9-14900K (Ubuntu 26.04.1, bare metal, rootless Podman). 100 to 1M rows
-> are done for the first 22 tasks, and up to 100K rows for the ten newest;
-> 10M and 100M rows are still running. The
+> are done for every tool and task. 10M and 100M rows are done for Polars
+> CLI, DataFusion CLI, qsv sqlp, zsv, xan and DuckDB, and still running for
+> the other tools; the table and figures stay at 1M until every tool has
+> reached 10M. The
 > [Conclusions](https://csv-cli-bench.jeroenjanssens.com/#/conclusions)
 > page follows the results.
 
@@ -25,8 +27,8 @@ Median wall-clock time with default threads, at 1M rows (Return 1 reads no data)
 | Tool | Return 1 | Count | Filter, numeric | Sort, numeric | Group by, 20 groups | Join, small |
 |---|---:|---:|---:|---:|---:|---:|
 | Polars CLI | 8.73 ms | **14.5 ms** | **60.5 ms** | **138 ms** | **38.2 ms** | **37.2 ms** |
-| DataFusion CLI | 6.92 ms | 35.1 ms | 70.8 ms | 391 ms | 46 ms | 57.7 ms |
 | qsv sqlp | 12.2 ms | 29.2 ms | 88.5 ms | 173 ms | 69.6 ms | 68.4 ms |
+| DataFusion CLI | 6.92 ms | 35.1 ms | 70.8 ms | 391 ms | 46 ms | 57.7 ms |
 | zsv | 0.577 ms | 59.6 ms | – | – | – | – |
 | xan | 4.33 ms | 22.1 ms | 101 ms | 1.11 s | 143 ms | 363 ms |
 | qsv | 13.2 ms | 62.8 ms | 88.6 ms | 645 ms | 68.8 ms | 127 ms |
@@ -35,24 +37,24 @@ Median wall-clock time with default threads, at 1M rows (Return 1 reads no data)
 | Unix pipeline (GNU) | 1.43 ms | 30.8 ms | – | 1.42 s | – | 376 ms |
 | xsv | 2.47 ms | 83.4 ms | – | 1.41 s | – | 147 ms |
 | frawk | 4.11 ms | 151 ms | 180 ms | – | 244 ms | 172 ms |
-| DuckDB | 23.1 ms | 94.4 ms | 133 ms | 681 ms | 99.6 ms | 99.2 ms |
 | clickhouse-local | 35.2 ms | 129 ms | 208 ms | 312 ms | 186 ms | 195 ms |
-| zsv sql | 0.64 ms | 68.9 ms | 122 ms | 901 ms | 270 ms | 31.8 s |
+| DuckDB | 23.1 ms | 94.4 ms | 133 ms | 681 ms | 99.6 ms | 99.2 ms |
 | GNU datamash | 1.03 ms | 113 ms | – | – | 362 ms | – |
 | GoAWK | 1.09 ms | 212 ms | 320 ms | – | 377 ms | 274 ms |
+| zsv sql | 0.64 ms | 68.9 ms | 122 ms | 901 ms | 270 ms | 31.8 s |
 | One True AWK | 0.566 ms | 140 ms | 403 ms | – | 524 ms | 463 ms |
 | Miller | 11.5 ms | 280 ms | 302 ms | 1.4 s | 415 ms | 290 ms |
-| GNU Awk | 0.8 ms | 110 ms | 431 ms | 1.45 s | 499 ms | 277 ms |
 | csvtk | 4.24 ms | 320 ms | 606 ms | 1.1 s | 529 ms | 410 ms |
+| GNU Awk | 0.8 ms | 110 ms | 431 ms | 1.45 s | 499 ms | 277 ms |
 | BusyBox awk | 0.512 ms | 91.7 ms | 536 ms | – | 674 ms | 476 ms |
 | SQLite CLI | 0.886 ms | 814 ms | 896 ms | 2.12 s | 1.02 s | 914 ms |
-| Nushell | 6.91 ms | 706 ms | 1.61 s | 5.88 s | 2.19 s | 1.67 s |
 | csvq | 3.36 ms | 1.48 s | 1.47 s | 2.28 s | 2.08 s | 39.3 s |
+| Nushell | 6.91 ms | 706 ms | 1.61 s | 5.88 s | 2.19 s | 1.67 s |
 | trdsql | 2.31 ms | 1.56 s | 1.68 s | 3.18 s | 1.8 s | 1.67 s |
 | sq | 30.5 ms | 1.46 s | 1.59 s | 4 s | 1.66 s | skipped |
 | q | 22.8 ms | 3.39 s | 3.77 s | 10.5 s | 3.73 s | 3.61 s |
-| PowerShell | 83.4 ms | 2.24 s | 4.31 s | 14 s | 11.7 s | 4.34 s |
 | VisiData | 367 ms | 4.47 s | 10.6 s | 12 s | 5.58 s | 5.43 s |
+| PowerShell | 83.4 ms | 2.24 s | 4.31 s | 14 s | 11.7 s | 4.34 s |
 | sqlite-utils | 356 ms | 15.3 s | 15.6 s | 17.5 s | 15.6 s | 15.5 s |
 | csvkit | 662 ms | 1.34 s | 114 s | 115 s | 115 s | 115 s |
 <!-- results:end -->
