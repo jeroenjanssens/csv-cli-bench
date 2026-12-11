@@ -27,17 +27,23 @@ function h(tag, attrs = {}, ...children) {
 }
 
 // ---- formatting ---------------------------------------------------------------
+// Three significant digits in the largest unit that keeps the number under 1000 (no "1.00e+3 ms").
+function fmtUnits(v, units) {
+  for (const [u, f] of units) {
+    const t = (v / f).toPrecision(3);
+    if (!t.includes("e") && +t < 1000) return `${t} ${u}`;
+  }
+  const [u, f] = units.at(-1);
+  return `${(v / f).toPrecision(3)} ${u}`;
+}
 function fmtTime(s) {
   if (s === null || s === undefined || !isFinite(s)) return "";
-  if (s < 1e-3) return `${(s * 1e6).toPrecision(3)} µs`;
-  if (s < 1) return `${(s * 1e3).toPrecision(3)} ms`;
-  if (s < 60) return `${s.toPrecision(3)} s`;
-  return `${(s / 60).toPrecision(3)} min`;
+  if (s >= 60) return `${(s / 60).toPrecision(3)} min`;
+  return fmtUnits(s, [["µs", 1e-6], ["ms", 1e-3], ["s", 1]]);
 }
 function fmtBytes(b) {
   if (!isFinite(b)) return "";
-  const mib = b / 1048576;
-  return mib < 1024 ? `${mib.toPrecision(3)} MiB` : mib < 1048576 ? `${(mib / 1024).toPrecision(3)} GiB` : `${(mib / 1048576).toPrecision(3)} TiB`;
+  return fmtUnits(b, [["KiB", 1024], ["MiB", 1024 ** 2], ["GiB", 1024 ** 3], ["TiB", 1024 ** 4]]);
 }
 const fmtRows = (n) => n >= 1e6 ? `${n / 1e6}M` : n >= 1e3 ? `${n / 1e3}K` : `${n}`;
 const fmtRatio = (r) => r < 10 ? r.toFixed(1) : r < 1000 ? r.toFixed(0) : d3.format(".2s")(r).replace("k", "K");
@@ -63,7 +69,7 @@ const BAD = new Set(["wrong", "error", "timeout", "oom"]);
 // INDEX: the machines and their runs (data.json). D: the run of the chosen machine.
 let INDEX, D, cellIndex, toolsById, tasksById, sizes, dataTasks;
 const runs = new Map();  // file -> Promise of the run's data
-const state = {view: "overview", arg: null, machine: null, size: null, mode: "multi", metric: "wall", kinds: null, relSelected: false, dotLabels: true, hl: null};
+const state = {view: "overview", arg: null, machine: null, size: null, mode: "multi", metric: "wall", kinds: null, relSelected: false, dotLabels: true, hl: null, values: "rel"};
 
 function readHash() {
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
@@ -75,6 +81,7 @@ function readHash() {
   state.size = +(q.get("size") || 0);  // checked against the run's sizes once it is loaded
   state.mode = q.get("mode") === "single" ? "single" : "multi";
   state.metric = METRICS[q.get("metric")] ? q.get("metric") : "wall";
+  state.values = q.get("values") === "abs" ? "abs" : "rel";
 }
 async function loadRun() {
   const entry = INDEX.runs.find((r) => r.machine === state.machine);
@@ -93,6 +100,7 @@ async function loadRun() {
 }
 function link(v, arg, extra = {}) {
   const q = new URLSearchParams({machine: state.machine, size: state.size, mode: state.mode, metric: state.metric, ...extra});
+  if (state.values === "abs") q.set("values", "abs");
   return `#/${v}${arg ? "/" + encodeURIComponent(arg) : ""}?${q}`;
 }
 function go(v, arg) { location.hash = link(v, arg); }
@@ -126,7 +134,13 @@ function toolScore(tool) {
   return rs.length ? {gm: Math.exp(d3.mean(rs, Math.log)), n: rs.length} : {gm: null, n: 0};
 }
 // No cell, but the tool has a command for the task: a run in progress hasn't measured it yet.
+// Not measured yet: the tool has a command for the task, but this size hasn't reached it (run in progress).
+// Not supported: no command at all. The two look different everywhere.
 const pending = (tool, task, c) => !c && (toolsById.get(tool)?.tasks || []).includes(task);
+// The cell at this size, or else (not measured yet) the one at the largest size that has it: for its command.
+const anyCell = (tool, task, mode = state.mode) => cell(tool, task, state.size, mode)
+  || [...sizes].reverse().map((z) => cell(tool, task, z, mode)).find(Boolean);
+const NOT_YET = "not measured yet";
 function coverage(tool) {
   let ok = 0, bad = 0, na = 0;
   for (const t of dataTasks) {
@@ -301,9 +315,14 @@ function renderScenario() {
   document.querySelector(`input[name=metric][value=${state.metric}]`).checked = true;
   $("#download").href = D.entry.file;
   const planned = D.meta.sizes_planned || [];
-  const pending = planned.filter((z) => !sizes.includes(z));
-  $("#banner").replaceChildren(h("strong", {}, pending.length ? "A run in progress. " : "Preliminary results. "),
-    pending.length ? `Sizes up to ${fmtRows(sizes.at(-1))} rows are done; ${pending.map(fmtRows).join(", ")} rows are still to come. ` : "",
+  const todo = planned.filter((z) => !sizes.includes(z));
+  // Sizes some tools have reached and others not yet: cells with a command but no result.
+  const partial = sizes.map((z) => ({z, n: D.tools.reduce((n, t) => n + dataTasks.filter((k) =>
+    (t.tasks || []).includes(k.id) && !cell(t.id, k.id, z, "multi")).length, 0)})).filter((x) => x.n);
+  const busy = todo.length || partial.length;
+  $("#banner").replaceChildren(h("strong", {}, busy ? "A run in progress. " : "Preliminary results. "),
+    partial.length ? `Not measured yet: ${partial.map((x) => `${x.n} cells at ${fmtRows(x.z)} rows`).join(", ")} (shown as …). ` : "",
+    todo.length ? `${todo.map(fmtRows).join(", ")} rows are still to come. ` : "",
     "Please don't quote these numbers as final.");
   const m = D.meta;
   $("#setup").replaceChildren(
@@ -401,7 +420,16 @@ function viewOverview() {
       chips, table),
     h("div", {class: "card"},
       h("h2", {}, "Every tool, every task"),
-      heatLegend(), heatTable(tools)));
+      valuesSwitch(), heatLegend(), heatTable(tools)));
+}
+
+// Relative (× the lowest) or absolute numbers in the heatmap; the colors stay relative.
+function valuesSwitch() {
+  const m = METRICS[state.metric];
+  const opt = (v, text) => h("label", {}, h("input", {type: "radio", name: "values", value: v, checked: state.values === v,
+    onchange: () => { state.values = v; history.replaceState(null, "", link(state.view, state.arg)); render(); }}), text);
+  return h("fieldset", {class: "seg values"}, h("legend", {}, "Numbers"),
+    opt("rel", "Relative"), opt("abs", `Absolute ${m.term}`));
 }
 
 function heatLegend() {
@@ -409,9 +437,10 @@ function heatLegend() {
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
   const stops = dark ? [...ramp].reverse().slice(1) : ramp;
   return h("div", {class: "legend"},
-    h("span", {}, `${METRICS[state.metric].label}, ${timesLowest()}: 1 `, h("span", {class: "ramp", style: `background:linear-gradient(90deg,${stops.join(",")})`}), " 100+"),
-    h("span", {}, h("span", {class: "swatch", style: "background:var(--empty)"}), "– not supported"),
-    D.tools.some((t) => dataTasks.some((k) => pending(t.id, k.id, cell(t.id, k.id)))) ? h("span", {}, "… not measured yet (run in progress)") : null,
+    h("span", {}, state.values === "abs" ? `Numbers: ${METRICS[state.metric].term}. Color: ${METRICS[state.metric].term}, ${timesLowest()}: 1 `
+      : `${METRICS[state.metric].label}, ${timesLowest()}: 1 `, h("span", {class: "ramp", style: `background:linear-gradient(90deg,${stops.join(",")})`}), " 100+"),
+    h("span", {}, h("span", {class: "swatch", style: "background:var(--empty)"}), "– not supported (no command for the task)"),
+    D.tools.some((t) => dataTasks.some((k) => pending(t.id, k.id, cell(t.id, k.id)))) ? h("span", {}, h("span", {class: "swatch pending-swatch"}), "… not measured yet (run in progress)") : null,
     h("span", {}, h("span", {class: "swatch", style: "background:color-mix(in srgb, var(--bad) 25%, var(--surface))"}), "✗ wrong, error or timeout"),
     h("span", {}, "· skipped (failed at a smaller size)"),
     h("span", {}, h("span", {class: "swatch alt-swatch"}), "SQL through the tool (qsv sqlp, csvsql, sq sql), not its own commands"),
@@ -426,7 +455,7 @@ function heatTable(tools) {
     h("th", {class: "tool", scope: "row"}, h("a", {href: link("tool", t.id)}, t.label)),
     dataTasks.map((k) => {
       const c = cell(t.id, k.id);
-      if (pending(t.id, k.id, c)) return h("td", {class: "na pending", title: `${t.label}: ${k.short} not measured yet at this size`}, "…");
+      if (pending(t.id, k.id, c)) return h("td", {class: "pending", title: `${t.label}: ${k.short} ${NOT_YET} at ${fmtRows(state.size)} rows (run in progress)`}, "…");
       if (!c || c.status === "unsupported") return h("td", {class: "na", title: `${t.label}: ${k.short} not supported`}, "–");
       if (c.status !== "ok") {
         const skipped = c.status === "skipped";  // failed at a smaller size: not a new failure
@@ -437,14 +466,15 @@ function heatTable(tools) {
         return td;
       }
       const r = ratio(c), bg = heatColor(r, hi);
-      const td = h("td", {style: `background:${bg};color:${inkOn(bg)}`, class: otherEngine(c) ? "alt" : null, tabindex: 0}, fmtRatio(r));
+      const text = state.values === "abs" ? METRICS[state.metric].fmt(value(c)).replace(" ", "\u00a0") : fmtRatio(r);
+      const td = h("td", {style: `background:${bg};color:${inkOn(bg)}`, class: otherEngine(c) ? "alt" : null, tabindex: 0}, text);
       td.addEventListener("mousemove", (e) => showTip(e, cellTip(c)));
       td.addEventListener("mouseleave", hideTip);
       td.addEventListener("click", () => go("task", k.id));
       td.addEventListener("keydown", (e) => { if (e.key === "Enter") go("task", k.id); });
       return td;
     })));
-  return h("table", {class: "heat"}, h("thead", {}, head), h("tbody", {}, rows));
+  return h("table", {class: state.values === "abs" ? "heat abs" : "heat"}, h("thead", {}, head), h("tbody", {}, rows));
 }
 
 function taskPicker(current) {
@@ -462,6 +492,7 @@ function viewTask() {
   const cs = D.tools.map((t) => cell(t.id, id, size)).filter(Boolean);
   const ok = cs.filter((c) => c.status === "ok").sort((a, b) => value(a) - value(b));
   const other = cs.filter((c) => c.status !== "ok");
+  const notYet = D.tools.filter((t) => pending(t.id, id, cell(t.id, id, size)));
 
   const spec = h("div", {class: "card"},
     h("h1", {}, task.title),
@@ -528,15 +559,18 @@ function viewTask() {
   const cmds = h("table", {class: "data"},
     h("thead", {}, h("tr", {}, h("th", {}, "Tool"), h("th", {}, "Interface"), h("th", {}, "Command"))),
     h("tbody", {}, [...D.tools].sort((a, b) => a.label.localeCompare(b.label, "en", {sensitivity: "base"})).map((t) => {
-      const c = cell(t.id, id, size);
+      const here = cell(t.id, id, size), c = here || anyCell(t.id, id);
       return h("tr", {}, h("td", {}, h("a", {href: link("tool", t.id)}, t.label)),
         h("td", {class: otherEngine(c) ? "" : "muted"}, c && c.command ? c.interface : ""),
-        h("td", {class: "wrap"}, c && c.command ? h("span", {class: "cmd"}, c.command.replaceAll("/bench/data/", "")) : h("span", {class: "muted"}, "not supported")));
+        h("td", {class: "wrap"}, c && c.command ? [h("span", {class: "cmd"}, c.command.replaceAll("/bench/data/", "").replace(/(rows|keys|dups)_\d+/g, `$1_${size}`)),
+          here ? null : h("span", {class: "muted"}, ` (${NOT_YET} at ${fmtRows(size)} rows)`)] : h("span", {class: "muted"}, "not supported")));
     })));
 
   view.replaceChildren(taskPicker(id), spec,
     h("div", {class: "card"},
       h("h2", {}, `${ok.length} of ${D.tools.length} tools, at ${fmtRows(size)} rows`),
+      notYet.length ? h("p", {class: "pending-note"}, `${NOT_YET[0].toUpperCase()}${NOT_YET.slice(1)} at ${fmtRows(size)} rows (run in progress): `,
+        notYet.map((t, i) => [i ? ", " : "", h("a", {href: link("tool", t.id)}, t.label)]), ".") : null,
       m.ci ? h("p", {class: "muted"}, "Dot: median of all timed runs, from all rounds (their number is next to it). Bar: its 95% confidence interval; ",
         "* = fewer than 6 runs, so the bar is their range. Faint dots: every individual run. ",
         h("a", {href: link("about")}, "How often each command runs")) : null,
@@ -579,13 +613,14 @@ function viewTool() {
     h("thead", {}, h("tr", {}, h("th", {}, "Task"), sizes.map((sz) => h("th", {class: "num"}, `${fmtRows(sz)} rows`)),
       h("th", {class: "num"}, `× ${lowestOf()}`), h("th", {}, "Interface"), h("th", {}, "Command"))),
     h("tbody", {}, D.tasks.map((k) => {
-      const cur = cell(id, k.id);
+      const cur = cell(id, k.id), cmd = anyCell(id, k.id);
       return h("tr", {},
         h("td", {}, h("a", {href: link("task", k.id)}, k.short)),
         sizes.map((sz) => {
           const c = cell(id, k.id, sz);
           if (k.id === "t00_one" && sz !== sizes[0]) return h("td", {});
-          const inner = !c || c.status === "unsupported" ? h("span", {class: "muted"}, "–")
+          const inner = pending(id, k.id, c) ? h("span", {class: "muted pending-text", title: `${NOT_YET} at ${fmtRows(sz)} rows`}, "…")
+            : !c || c.status === "unsupported" ? h("span", {class: "muted", title: "not supported"}, "–")
             : c.status !== "ok" ? h("span", {class: "status bad"}, c.status)
             : m.fmt(value(c));
           const td = h("td", {class: "num", style: sz === state.size ? "font-weight:600" : ""}, inner);
@@ -595,9 +630,9 @@ function viewTool() {
           }
           return td;
         }),
-        h("td", {class: "num"}, cur && cur.status === "ok" ? `${fmtRatio(ratio(cur))}×` : ""),
-        h("td", {class: otherEngine(cur) ? "" : "muted"}, cur && cur.command ? cur.interface : ""),
-        h("td", {class: "wrap"}, cur && cur.command ? h("span", {class: "cmd"}, cur.command.replaceAll("/bench/data/", "")) : null));
+        h("td", {class: "num"}, cur && cur.status === "ok" ? `${fmtRatio(ratio(cur))}×` : pending(id, k.id, cur) ? h("span", {class: "muted"}, NOT_YET) : ""),
+        h("td", {class: otherEngine(cmd) ? "" : "muted"}, cmd && cmd.command ? cmd.interface : ""),
+        h("td", {class: "wrap"}, cmd && cmd.command ? h("span", {class: "cmd"}, cmd.command.replaceAll("/bench/data/", "").replace(/(rows|keys|dups)_\d+/g, `$1_${state.size}`)) : null));
     })));
 
   // Threads: default vs one thread, per task, at this size.
