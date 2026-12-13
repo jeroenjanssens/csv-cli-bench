@@ -85,7 +85,7 @@ function readHash() {
 }
 async function loadRun() {
   const entry = INDEX.runs.find((r) => r.machine === state.machine);
-  if (!runs.has(entry.file)) runs.set(entry.file, fetch(entry.file).then((r) => r.json()));
+  if (!runs.has(entry.file)) runs.set(entry.file, fetch(entry.file, {cache: "no-cache"}).then((r) => r.json()));
   D = await runs.get(entry.file);
   D.tasks = INDEX.tasks;
   D.entry = entry;
@@ -755,11 +755,20 @@ function runsCard(m) {
       h("tr", {}, h("td", {}, `over ${fmtS(s.slow)}`), h("td", {}, "none"), h("td", {}, "1")))) : null;
   const large = s.large && s.large_rounds !== undefined && s.large_rounds !== m.rounds && sizes.some((z) => z >= s.large)
     ? ` From ${fmtRows(s.large)} rows on: ${plural(s.large_rounds, "round")}.` : "";
+  // Sizes where some tools got fewer rounds than others (merged runs: 3 rounds at 100M would not fit the time budget).
+  const mixed = sizes.map((z) => {
+    const cs = D.cells.filter((c) => c.size === z && c.status === "ok" && c.rounds);
+    const most = d3.max(cs, (c) => c.rounds);
+    const fewer = [...new Set(cs.filter((c) => c.rounds < most).map((c) => c.tool))];
+    return {z, most, least: d3.min(cs, (c) => c.rounds), fewer};
+  }).filter((x) => x.fewer.length);
+  const mixedNote = mixed.map((x) => ` At ${fmtRows(x.z)} rows, ${plural(x.fewer.length, "tool")} got ${plural(x.least, "round")} instead of ${x.most}: `
+    + `timing all of them ${x.most} times would have taken more than the run's time budget. The number of runs behind every value is on its task page.`).join("");
   return h("div", {class: "card"}, h("h2", {}, "How often each command runs"),
     h("p", {}, "A ", h("em", {}, "cell"), " is one tool doing one task, at one size, with default threads or one thread. ",
       "A ", h("em", {}, "round"), " is one pass over every cell of a size, in a newly shuffled order. In each round, hyperfine ",
       "first runs the command a few times without timing it (warmup: the file is then in the page cache), and then times it ",
-      `several times in a row. This run has ${plural(m.rounds, "round")} per size.${large} Rounds of the same size are hours apart, `,
+      `several times in a row. This run has ${plural(m.rounds, "round")} per size.${large}${mixedNote} Rounds of the same size are hours apart, `,
       "so slow drift (heat, background work) spreads over all tools instead of landing on a few."),
     h("p", {}, "How many timed runs a cell gets per round follows from how long its validation run took:"),
     rule,
@@ -1140,7 +1149,7 @@ function render() {
 }
 
 async function main() {
-  INDEX = await (await fetch("data.json")).json();
+  INDEX = await (await fetch("data.json", {cache: "no-cache"})).json();
   readHash();
   await loadRun();
   render();
