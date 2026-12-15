@@ -1,0 +1,89 @@
+{
+  "schema_version": 2,
+  "metadata": {
+    "hyperfine_version": "2.0.0",
+    "start_time": "2026-12-15T16:51:34Z",
+    "platform": {
+      "os": "Linux",
+      "architecture": "x86_64"
+    }
+  },
+  "primary_metric": "time_wall_clock",
+  "results": [
+    {
+      "command": "frawk -i csv 'NR > 1 && $6 != \"\" { s += $6; n++ } END { print \"mean_v_na\"; print s / n }' /bench/data/rows_100000000.csv",
+      "measurements": [
+        {
+          "time_wall_clock": {
+            "value": 17.082714704,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 17.072994,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 16.114163,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 0.958831,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 29564928.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        }
+      ],
+      "summary": {
+        "memory_peak_resident": {
+          "unit": "byte",
+          "count": 1,
+          "mean": 29564928.0,
+          "stddev": null,
+          "median": 29564928.0,
+          "min": 29564928.0,
+          "max": 29564928.0
+        },
+        "time_cpu": {
+          "unit": "second",
+          "count": 1,
+          "mean": 17.072994,
+          "stddev": null,
+          "median": 17.072994,
+          "min": 17.072994,
+          "max": 17.072994
+        },
+        "time_system": {
+          "unit": "second",
+          "count": 1,
+          "mean": 0.958831,
+          "stddev": null,
+          "median": 0.958831,
+          "min": 0.958831,
+          "max": 0.958831
+        },
+        "time_user": {
+          "unit": "second",
+          "count": 1,
+          "mean": 16.114163,
+          "stddev": null,
+          "median": 16.114163,
+          "min": 16.114163,
+          "max": 16.114163
+        },
+        "time_wall_clock": {
+          "unit": "second",
+          "count": 1,
+          "mean": 17.082714704,
+          "stddev": null,
+          "median": 17.082714704,
+          "min": 17.082714704,
+          "max": 17.082714704
+        }
+      }
+    }
+  ]
+}

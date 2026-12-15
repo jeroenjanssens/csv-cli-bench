@@ -1,0 +1,89 @@
+{
+  "schema_version": 2,
+  "metadata": {
+    "hyperfine_version": "2.0.0",
+    "start_time": "2026-12-11T19:29:09Z",
+    "platform": {
+      "os": "Linux",
+      "architecture": "x86_64"
+    }
+  },
+  "primary_metric": "time_wall_clock",
+  "results": [
+    {
+      "command": "sqlite3 -csv -header -cmd \"CREATE TABLE t(id INTEGER, key TEXT, category TEXT, v_int INTEGER, v_float REAL, v_na REAL, s_na TEXT, name TEXT, email TEXT, date TEXT, flag TEXT)\" -cmd \".import --csv --skip 1 /bench/data/rows_10000000.csv t\" -cmd \"UPDATE t SET v_na = NULL WHERE v_na = ''; UPDATE t SET s_na = NULL WHERE s_na = ''\" :memory: \"SELECT * FROM t WHERE v_na IS NOT NULL\"",
+      "measurements": [
+        {
+          "time_wall_clock": {
+            "value": 16.956750511,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 16.943343,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 13.801836,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 3.141507,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 2248249344.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        }
+      ],
+      "summary": {
+        "memory_peak_resident": {
+          "unit": "byte",
+          "count": 1,
+          "mean": 2248249344.0,
+          "stddev": null,
+          "median": 2248249344.0,
+          "min": 2248249344.0,
+          "max": 2248249344.0
+        },
+        "time_cpu": {
+          "unit": "second",
+          "count": 1,
+          "mean": 16.943343,
+          "stddev": null,
+          "median": 16.943343,
+          "min": 16.943343,
+          "max": 16.943343
+        },
+        "time_system": {
+          "unit": "second",
+          "count": 1,
+          "mean": 3.141507,
+          "stddev": null,
+          "median": 3.141507,
+          "min": 3.141507,
+          "max": 3.141507
+        },
+        "time_user": {
+          "unit": "second",
+          "count": 1,
+          "mean": 13.801836,
+          "stddev": null,
+          "median": 13.801836,
+          "min": 13.801836,
+          "max": 13.801836
+        },
+        "time_wall_clock": {
+          "unit": "second",
+          "count": 1,
+          "mean": 16.956750511,
+          "stddev": null,
+          "median": 16.956750511,
+          "min": 16.956750511,
+          "max": 16.956750511
+        }
+      }
+    }
+  ]
+}

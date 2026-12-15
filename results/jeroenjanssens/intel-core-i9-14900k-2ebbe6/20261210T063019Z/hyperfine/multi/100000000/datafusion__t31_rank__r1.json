@@ -1,0 +1,89 @@
+{
+  "schema_version": 2,
+  "metadata": {
+    "hyperfine_version": "2.0.0",
+    "start_time": "2026-12-10T23:31:53Z",
+    "platform": {
+      "os": "Linux",
+      "architecture": "x86_64"
+    }
+  },
+  "primary_metric": "time_wall_clock",
+  "results": [
+    {
+      "command": "datafusion-cli --quiet --format csv --command \"SELECT id, category, v_float, rank() OVER (PARTITION BY category ORDER BY v_float DESC) AS rank FROM '/bench/data/rows_100000000.csv'\"",
+      "measurements": [
+        {
+          "time_wall_clock": {
+            "value": 16.570083755,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 77.607114,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 70.196668,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 7.410446,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 7433412608.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        }
+      ],
+      "summary": {
+        "memory_peak_resident": {
+          "unit": "byte",
+          "count": 1,
+          "mean": 7433412608.0,
+          "stddev": null,
+          "median": 7433412608.0,
+          "min": 7433412608.0,
+          "max": 7433412608.0
+        },
+        "time_cpu": {
+          "unit": "second",
+          "count": 1,
+          "mean": 77.607114,
+          "stddev": null,
+          "median": 77.607114,
+          "min": 77.607114,
+          "max": 77.607114
+        },
+        "time_system": {
+          "unit": "second",
+          "count": 1,
+          "mean": 7.410446,
+          "stddev": null,
+          "median": 7.410446,
+          "min": 7.410446,
+          "max": 7.410446
+        },
+        "time_user": {
+          "unit": "second",
+          "count": 1,
+          "mean": 70.196668,
+          "stddev": null,
+          "median": 70.196668,
+          "min": 70.196668,
+          "max": 70.196668
+        },
+        "time_wall_clock": {
+          "unit": "second",
+          "count": 1,
+          "mean": 16.570083755,
+          "stddev": null,
+          "median": 16.570083755,
+          "min": 16.570083755,
+          "max": 16.570083755
+        }
+      }
+    }
+  ]
+}
