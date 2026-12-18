@@ -59,11 +59,17 @@ RUN features="use_jemalloc,llvm_backend"; [ "$TARGETARCH" = amd64 ] && features=
 
 # ---- zsv, from source (release binaries are amd64 only) -----------------------
 FROM ${UBUNTU} AS zsv
+ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl build-essential \
  && rm -rf /var/lib/apt/lists/*
 # Tag v1.4.4 = commit 4c746e799b252c206fc8972d7bff048f90c01ab6
-RUN curl -fsSL https://github.com/liquidaty/zsv/archive/4c746e799b252c206fc8972d7bff048f90c01ab6.tar.gz | tar xz -C /tmp \
- && cd /tmp/zsv-* && ./configure --prefix=/opt/zsv \
+# --arch: zsv's configure defaults to -march=native, which ties the binary to
+# the CPU that built the image (a cached layer then crashes elsewhere with
+# "Illegal instruction"). x86-64-v3 (AVX2) on amd64, as frawk's allow_avx2;
+# no -march on arm64, as the release binaries of the other tools.
+RUN arch=none; [ "$TARGETARCH" = amd64 ] && arch=x86-64-v3; \
+    curl -fsSL https://github.com/liquidaty/zsv/archive/4c746e799b252c206fc8972d7bff048f90c01ab6.tar.gz | tar xz -C /tmp \
+ && cd /tmp/zsv-* && ./configure --prefix=/opt/zsv --arch="$arch" \
  # zsv takes its version from git, and an archive has none: give it the tag's.
  && make install VERSION=1.4.4
 

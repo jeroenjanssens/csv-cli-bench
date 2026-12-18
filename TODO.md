@@ -13,6 +13,14 @@ Open items after the full run on the Intel Core i9-14900K
   run with `just merge`. Then remove them from `report/site-hidden-tools.txt`
   and rebuild with `just report`.
 
+- **Rerun zsv and zsv sql with the portable build.** zsv's configure
+  compiled it with `-march=native`, so the published run measured a zsv tuned
+  for the i9-14900K, while the other tools are generic builds. The
+  Dockerfile now builds it for x86-64-v3 (AVX2), which also fixes CI's
+  "Illegal instruction" crashes (a cached zsv from one runner's CPU ran on
+  another). Needed: a new image (`just build`, push, docker/image.ref), then
+  zsv and zsv-sql at every size, merged with `just merge`.
+
 ## Harness
 
 - **Faster validation above 1M rows.** `bench/compare_large.py` reads a
@@ -37,9 +45,6 @@ Open items after the full run on the Intel Core i9-14900K
   `ghcr.io/jeroenjanssens/csv-cli-bench` is still private, so `just pull`
   only works when logged in. GitHub, Packages, csv-cli-bench, Package
   settings, Change visibility.
-- **CI "validate" fails on main.** Already failing before the 10M and 100M
-  work; the latest run (for e14f6d0) failed after 17 minutes. Find out
-  which step and why.
 
 ## Decisions
 
