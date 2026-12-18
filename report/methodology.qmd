@@ -6,10 +6,6 @@ format:
     toc: true
 ---
 
-::: {.callout-note}
-Draft, 2026-12-02. Numbers and versions are filled in from the published run.
-:::
-
 Benchmarks of command-line tools are easy to get wrong, and the ways they go
 wrong are well known: a tool that wins because it skipped work, a timing
 that measures the disk instead of the tool, a comparison of one tool's
@@ -93,8 +89,8 @@ break) and validates every tool on them. That check is not timed.
 - **Interleaved rounds.** The order of all commands is shuffled, and the
   whole schedule repeats for several rounds. Slow drift, such as heat or a
   background task, then spreads over all tools instead of landing on one.
-- **Limits.** Every run gets 10 minutes and a fixed amount of memory (24 GB
-  in WSL2, 48 GB on bare-metal Linux with 62 GB), without swap.
+- **Limits.** Every run gets 10 minutes and a fixed amount of memory (48 GB
+  of the machine's 62 GB), without swap.
   Over that, the result is a timeout or out-of-memory, not a number. A
   timeout kills the command with everything it started (a pipeline too).
   Timing a command has a limit as well, so a command that hangs only while
@@ -139,18 +135,29 @@ a few minutes, and CI runs it on every pull request.
 
 ## The machine, and its caveats
 
-The published run was made on an Intel Core i9-14900K with 64 GB of memory,
-in Ubuntu 26.04 under WSL2 on Windows 11, using rootless Podman. That
-choice has known weak spots, and we'd rather name them than have you find
-them:
+The published run was made on a Dell Precision 3680 with an Intel Core
+i9-14900K and 64 GB of memory, on bare metal: Ubuntu 26.04.1 (kernel 7.0),
+rootless Podman 5.7, and the data on an NVMe SSD. During the measurements
+the CPU governor was set to `performance`, with turbo and SMT on, automatic
+updates paused, and the desktop stopped. Every result records the machine's
+hardware, OS and these settings in `machine.json`. That choice still has
+known weak spots, and we'd rather name them than have you find them:
 
-- **Hybrid cores.** The i9-14900K has fast P-cores and slower E-cores, and
-  under WSL2 Windows decides which a thread runs on. Single-threaded results
-  can vary more than on a dedicated Linux machine.
-- **Virtual disk.** WSL2 stores the files on a virtual disk with Windows'
-  cache underneath. That is one reason the results use a warm cache only.
-- **Background work.** Windows background tasks can't be switched off
-  completely. Interleaved rounds and medians limit their effect.
+- **Hybrid cores.** The i9-14900K has 8 fast P-cores and 16 slower E-cores,
+  and Linux decides which a thread runs on. Single-threaded runs are pinned
+  to CPU 0, a P-core, but multi-threaded tools use both kinds, so their
+  results can vary more than on a machine with one kind of core.
+- **Turbo.** With turbo on, clock speeds depend on temperature and on how
+  many cores are busy. Interleaved rounds spread that over all tools, and
+  medians limit its effect.
+- **zsv was built for this CPU.** zsv is built from source, and its build
+  defaults to `-march=native`, so in the published run zsv and zsv sql use
+  instructions tuned for the i9-14900K, while the other tools are generic
+  builds. The image now builds zsv for x86-64-v3 (AVX2), and a rerun of
+  those two tools is planned.
+- **One machine.** Results from one CPU, one disk and one OS don't
+  necessarily carry over to others: a laptop with four cores, or an Apple
+  Silicon Mac, can rank tools differently.
 
 A rerun on a dedicated cloud machine (without hybrid cores, and rentable by
 anyone) is planned.

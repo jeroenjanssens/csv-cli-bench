@@ -320,10 +320,12 @@ function renderScenario() {
   const partial = sizes.map((z) => ({z, n: D.tools.reduce((n, t) => n + dataTasks.filter((k) =>
     (t.tasks || []).includes(k.id) && !cell(t.id, k.id, z, "multi")).length, 0)})).filter((x) => x.n);
   const busy = todo.length || partial.length;
-  $("#banner").replaceChildren(h("strong", {}, busy ? "A run in progress. " : "Preliminary results. "),
+  // Only while a run is in progress: what is not measured yet.
+  $("#banner").hidden = !busy;
+  $("#banner").replaceChildren(...(busy ? [h("strong", {}, "A run in progress. "),
     partial.length ? `Not measured yet: ${partial.map((x) => `${x.n} cells at ${fmtRows(x.z)} rows`).join(", ")} (shown as …). ` : "",
     todo.length ? `${todo.map(fmtRows).join(", ")} rows are still to come. ` : "",
-    "Please don't quote these numbers as final.");
+    "Please don't quote these numbers as final."] : []));
   const m = D.meta;
   $("#setup").replaceChildren(
     `${machineSummary(D.machine)} · `,

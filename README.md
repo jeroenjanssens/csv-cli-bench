@@ -2,16 +2,15 @@
 
 A reproducible benchmark of command-line tools that work on CSV files.
 
-**Results: <https://csv-cli-bench.jeroenjanssens.com>** (preliminary).
+**Results: <https://csv-cli-bench.jeroenjanssens.com>**.
 See [PLAN.md](PLAN.md) for the design and the methodology.
 
-## Results so far
+## Results
 
-> **Complete, not yet final.** 31 tools, 32 tasks, 100 to 100M rows, on an
-> Intel Core i9-14900K (Ubuntu 26.04.1, bare metal, rootless Podman). 3
-> rounds per size, except at 100M rows for all but Polars CLI, DataFusion
-> CLI, qsv sqlp, zsv, xan and DuckDB: 1 round there, as 3 would have taken
-> about 270 hours. The
+> 31 tools, 32 tasks, 100 to 100M rows, on an Intel Core i9-14900K
+> (Ubuntu 26.04.1, bare metal, rootless Podman). 3 rounds per size, except
+> at 100M rows for all but Polars CLI, DataFusion CLI, qsv sqlp, zsv, xan
+> and DuckDB: 1 round there, as 3 would have taken about 270 hours. The
 > [Conclusions](https://csv-cli-bench.jeroenjanssens.com/#/conclusions)
 > page follows the results.
 
