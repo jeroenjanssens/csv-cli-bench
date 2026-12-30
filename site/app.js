@@ -969,13 +969,10 @@ function viewAbout() {
     ["Timer", m.hyperfine], ["Rounds", m.rounds], ["Timeout per run", `${m.timeout} s`], ["Shuffle seed", m.seed],
     ["Messy-CSV check", m.messy_run],
   ];
-  const merged = (m.merged || []).map((x) => h("li", {}, `${x.tools.join(", ")}: rerun ${x.from} (${x.at}) with image `,
-    h("code", {}, (x.image || "").replace("sha256:", "").slice(0, 12)), ", merged into this run."));
   view.replaceChildren(
     h("h1", {}, "How this was measured"),
     h("div", {class: "grid2"},
-      h("div", {class: "card"}, h("h2", {}, "Setup"), h("dl", {class: "meta"}, rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v ?? "")])),
-        merged.length ? [h("h3", {}, "Reruns merged into this run"), h("ul", {}, merged)] : null),
+      h("div", {class: "card"}, h("h2", {}, "Setup"), h("dl", {class: "meta"}, rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v ?? "")]))),
       h("div", {class: "card"}, h("h2", {}, "Method, in short"), h("ul", {},
         h("li", {}, "Every tool reads the CSV file at run time and writes the complete result as CSV to standard output. No indexes, caches or preview modes."),
         h("li", {}, "Implementations are idiomatic. A task a tool can't do without another program is marked not supported."),
