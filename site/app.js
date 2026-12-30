@@ -368,17 +368,7 @@ function stickyScenario() {
   addEventListener("scroll", () => {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      const stuck = bar.getBoundingClientRect().top <= top.offsetHeight + 0.5;
-      if (stuck === bar.classList.contains("stuck")) return;
-      // Stuck, the bar is lower (no machine details). A margin makes up for it: if the page got shorter,
-      // the bar could come loose again, and it would flicker.
-      bar.style.marginBottom = "";
-      const full = bar.offsetHeight;
-      bar.classList.toggle("stuck", stuck);
-      if (stuck) bar.style.marginBottom = `${full - bar.offsetHeight}px`;
-    });
+    requestAnimationFrame(() => { bar.classList.toggle("stuck", bar.getBoundingClientRect().top <= top.offsetHeight + 0.5); queued = false; });
   }, {passive: true});
 }
 
@@ -416,12 +406,6 @@ function renderScenario() {
     partial.length ? `Not measured yet: ${partial.map((x) => `${x.n} cells at ${fmtRows(x.z)} rows`).join(", ")} (shown as …). ` : "",
     todo.length ? `${todo.map(fmtRows).join(", ")} rows are still to come. ` : "",
     "Please don't quote these numbers as final."] : []));
-  const m = D.meta;
-  $("#setup").replaceChildren(
-    `${machineSummary(D.machine)} · `,
-    `${m.hyperfine} · ${plural(m.rounds, "round")}${m.schedule?.large && m.schedule.large_rounds !== m.rounds && sizes.some((z) => z >= m.schedule.large) ? ` (${m.schedule.large_rounds} from ${fmtRows(m.schedule.large)} rows)` : ""} · ${(m.started || "").slice(0, 10)} · image `,
-    h("code", {}, (m.image || "").replace("sha256:", "").slice(0, 12)), " · ",
-    h("a", {href: link("about")}, "full setup"));
   document.querySelectorAll(".top nav a").forEach((a) => {
     a.classList.toggle("active", a.dataset.view === state.view);
     a.href = link(a.dataset.view);

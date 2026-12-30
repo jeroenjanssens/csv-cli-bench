@@ -83,10 +83,8 @@ small, .muted { color: var(--text-2); }
   position: sticky; top: var(--top-h, 3rem); z-index: 4; transition: box-shadow .15s;
 }
 .scenario.stuck { border-radius: 0 0 8px 8px; box-shadow: 0 6px 14px -8px rgba(0, 0, 0, .3); }
-/* The browser would correct the scroll position while the bar changes height, and pull the page back up. */
+/* app.js keeps the reader's place when the filters change; the browser should not correct it as well. */
 html { overflow-anchor: none; }
-/* The machine details only show at the top of the page, so the bar stays low. */
-.scenario.stuck .setup { display: none; }
 #machine { max-width: 26rem; }
 #machine:disabled { opacity: 1; }
 ul.plain { margin: 0; padding: 0; list-style: none; }
@@ -100,7 +98,6 @@ ul.plain { margin: 0; padding: 0; list-style: none; }
 .seg input { position: absolute; opacity: 0; pointer-events: none; }
 .seg label:has(input:checked) { background: var(--accent); border-color: var(--accent); color: #fff; }
 .seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-.setup { flex-basis: 100%; margin: 0; font-size: .82rem; color: var(--text-2); max-width: none; }
 
 main { padding: .5rem 1.5rem 2rem; outline: none; }
 .card {
