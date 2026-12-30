@@ -39,13 +39,6 @@ Open items after the full run on the Intel Core i9-14900K
   the image's `sh` supports it), or let the harness look at every process
   of the pipe.
 
-## Repository and CI
-
-- **Make the container image public.** The package
-  `ghcr.io/jeroenjanssens/csv-cli-bench` is still private, so `just pull`
-  only works when logged in. GitHub, Packages, csv-cli-bench, Package
-  settings, Change visibility.
-
 ## Decisions
 
 - **The WSL2 results**
