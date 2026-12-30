@@ -368,7 +368,17 @@ function stickyScenario() {
   addEventListener("scroll", () => {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { bar.classList.toggle("stuck", bar.getBoundingClientRect().top <= top.offsetHeight + 0.5); queued = false; });
+    requestAnimationFrame(() => {
+      queued = false;
+      const stuck = bar.getBoundingClientRect().top <= top.offsetHeight + 0.5;
+      if (stuck === bar.classList.contains("stuck")) return;
+      // Stuck, the bar is lower (no machine details). A margin makes up for it: if the page got shorter,
+      // the bar could come loose again, and it would flicker.
+      bar.style.marginBottom = "";
+      const full = bar.offsetHeight;
+      bar.classList.toggle("stuck", stuck);
+      if (stuck) bar.style.marginBottom = `${full - bar.offsetHeight}px`;
+    });
   }, {passive: true});
 }
 
@@ -419,27 +429,35 @@ function renderScenario() {
 }
 
 // ---- views -----------------------------------------------------------------------------------
+// Filtering makes the ranking shorter or longer: when the heatmap is what the reader looks at, keep it in place.
+function refilter() {
+  const top = () => $("#heatmap")?.getBoundingClientRect().top;
+  const before = top();
+  render();
+  const after = top();
+  if (before < innerHeight / 2 && after !== undefined) scrollBy(0, after - before);
+}
 function viewOverview() {
   const m = METRICS[state.metric];
   const tools = ranked(shownTools());
   const kinds = [...new Set(D.tools.map((t) => t.kind))];
   const chips = h("div", {class: "chips", role: "group", "aria-label": "Kinds of tools"},
-    h("button", {"aria-pressed": String(!state.kinds), onclick: () => { state.kinds = null; render(); }}, "All tools"),
+    h("button", {"aria-pressed": String(!state.kinds), onclick: () => { state.kinds = null; refilter(); }}, "All tools"),
     kinds.map((k) => h("button", {
       "aria-pressed": String(!!state.kinds && state.kinds.has(k)),
       onclick: () => {
         state.kinds = state.kinds || new Set();
         state.kinds.has(k) ? state.kinds.delete(k) : state.kinds.add(k);
         if (!state.kinds.size) state.kinds = null;
-        render();
+        refilter();
       }}, k)),
     h("label", {class: "toggle", title: `At ${fmtRows(state.size)} rows, ${state.mode === "multi" ? "default threads" : "one thread. Single-threaded tools are only timed with default threads, so they don't count here"}`},
       h("input", {type: "checkbox", checked: state.complete,
-        onchange: (e) => { state.complete = e.target.checked; history.replaceState(null, "", link(state.view, state.arg)); render(); }}),
+        onchange: (e) => { state.complete = e.target.checked; history.replaceState(null, "", link(state.view, state.arg)); refilter(); }}),
       ` Only tools that solve all ${dataTasks.length} tasks (${D.tools.filter((t) => solvesAll(t.id)).length})`),
     h("label", {class: "toggle", title: filtered() ? "" : "Select one or more kinds, or only the tools that solve all tasks, first"},
       h("input", {type: "checkbox", checked: state.relSelected, disabled: !filtered(),
-        onchange: (e) => { state.relSelected = e.target.checked; render(); }}),
+        onchange: (e) => { state.relSelected = e.target.checked; refilter(); }}),
       " Compare with the lowest of the selected tools"));
 
   // Leaderboard
@@ -492,6 +510,10 @@ function viewOverview() {
   }
   fill();
 
+  // In the sticky bar: the filters apply to the ranking and to the heatmap below it.
+  const x = $("#filters .chips")?.scrollLeft || 0;  // on a phone the row scrolls sideways
+  $("#filters").replaceChildren(chips);
+  chips.scrollLeft = x;
   view.replaceChildren(
     h("h1", {}, "Command-line tools for CSV, benchmarked"),
     h("p", {class: "lede"}, `${D.tools.length} tools, ${dataTasks.length + 1} tasks, from ${fmtRows(sizes[0])} to ${fmtRows(sizes.at(-1))} rows. `,
@@ -504,8 +526,8 @@ function viewOverview() {
         h("em", {}, "Tasks solved"), ". Hover over ✗ (not solved) or – (not supported) for the reasons. ", h("a", {href: link("about", "faq")}, "Why doesn't the first tool show 1.0×?"),
         " Startup is the time to print the value 1, which dominates at small sizes. ",
         "Messy CSV: quirks (of 8) for which every supported task was answered correctly."),
-      chips, tools.length ? table : h("p", {}, !D.tools.some((t) => coverage(t.id).ok) ? `Nothing was measured at ${fmtRows(state.size)} rows${state.mode === "single" ? " with one thread" : ""}.` : `No ${state.kinds ? "tool of the selected kinds" : "tool"} solves all ${dataTasks.length} tasks at ${fmtRows(state.size)} rows${state.mode === "single" ? " with one thread" : ""}.`)),
-    tools.length ? h("div", {class: "card"},
+      tools.length ? table : h("p", {}, !D.tools.some((t) => coverage(t.id).ok) ? `Nothing was measured at ${fmtRows(state.size)} rows${state.mode === "single" ? " with one thread" : ""}.` : `No ${state.kinds ? "tool of the selected kinds" : "tool"} solves all ${dataTasks.length} tasks at ${fmtRows(state.size)} rows${state.mode === "single" ? " with one thread" : ""}.`)),
+    tools.length ? h("div", {class: "card", id: "heatmap"},
       h("h2", {}, state.complete ? "Tools that solve every task" : "Every tool, every task"),
       valuesSwitch(), heatLegend(), heatTable(tools)) : "");
 }
@@ -1234,6 +1256,7 @@ function viewConclusions() {
 function render() {
   hideTip();
   renderScenario();
+  $("#filters").hidden = state.view !== "overview";
   ({overview: viewOverview, task: viewTask, tool: viewTool, correctness: viewCorrectness, conclusions: viewConclusions, about: viewAbout})[state.view]();
 }
 
