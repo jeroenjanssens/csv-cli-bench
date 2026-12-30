@@ -5,14 +5,6 @@ Open items after the full run on the Intel Core i9-14900K
 
 ## Results
 
-- **Rerun the rush tools** (rush run dplyr, rush run data.table, rush SQL).
-  Their cells failed at 1M rows because ir's cached package resolutions had
-  aged and the container has no network. Fixed in c5284cd
-  (`IR_LATEST_RESOLUTION_MAX_AGE_SECONDS`), but not rerun yet. Needed: every
-  size up to 1M for all tasks, then 10M and 100M. Merge each into the main
-  run with `just merge`. Then remove them from `report/site-hidden-tools.txt`
-  and rebuild with `just report`.
-
 - **Rerun zsv and zsv sql with the portable build.** zsv's configure
   compiled it with `-march=native`, so the published run measured a zsv tuned
   for the i9-14900K, while the other tools are generic builds. The

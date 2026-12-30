@@ -7,7 +7,7 @@ See [PLAN.md](PLAN.md) for the design and the methodology.
 
 ## Results
 
-> 31 tools, 32 tasks, 100 to 100M rows, on an Intel Core i9-14900K
+> 34 tools, 32 tasks, 100 to 100M rows, on an Intel Core i9-14900K
 > (Ubuntu 26.04.1, bare metal, rootless Podman). 3 rounds per size, except
 > at 100M rows for all but Polars CLI, DataFusion CLI, qsv sqlp, zsv, xan
 > and DuckDB: 1 round there, as 3 would have taken about 270 hours. The
@@ -35,6 +35,7 @@ Median wall-clock time with default threads, at 100M rows (Return 1 reads no dat
 | Unix pipeline (uutils) | 1.43 ms | 847 ms | – | 52.4 s | – | 44.8 s |
 | mawk | **0.477 ms** | 1.64 s | 18.4 s | – | 20.3 s | 14.8 s |
 | Unix pipeline (GNU) | 1.43 ms | 2.47 s | – | 216 s | – | 57.5 s |
+| rush sql | 737 ms | 1.98 s | 30.3 s | 124 s | 2.19 s | 13.9 s |
 | xsv | 2.47 ms | 8.07 s | – | 257 s | – | 13.1 s |
 | frawk | 4.11 ms | 14.8 s | 17.8 s | – | 24 s | 16.5 s |
 | GNU datamash | 1.03 ms | 10.7 s | – | – | 36.6 s | – |
@@ -46,6 +47,8 @@ Median wall-clock time with default threads, at 100M rows (Return 1 reads no dat
 | BusyBox awk | 0.512 ms | 9.09 s | 53.6 s | – | 67.5 s | 46.6 s |
 | GNU Awk | 0.8 ms | 11.2 s | 43.6 s | oom | 50.3 s | 27.6 s |
 | csvkit | 662 ms | oom | skipped | skipped | skipped | skipped |
+| rush run data.table | 528 ms | 70.2 s | 73.2 s | 133 s | 71 s | 75.7 s |
+| rush run dplyr | 503 ms | 81.9 s | 90.4 s | 156 s | 86.5 s | 103 s |
 | Nushell | 6.91 ms | 69 s | 159 s | skipped | oom | oom |
 | SQLite CLI | 0.886 ms | 81.2 s | 89.5 s | 229 s | 109 s | 92.2 s |
 | trdsql | 2.31 ms | 156 s | 167 s | 330 s | 184 s | 169 s |

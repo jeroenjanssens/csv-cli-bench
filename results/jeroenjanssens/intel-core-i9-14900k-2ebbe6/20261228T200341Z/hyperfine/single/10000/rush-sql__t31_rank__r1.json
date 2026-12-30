@@ -1,0 +1,181 @@
+{
+  "schema_version": 2,
+  "metadata": {
+    "hyperfine_version": "2.0.0",
+    "start_time": "2026-12-29T12:03:18Z",
+    "platform": {
+      "os": "Linux",
+      "architecture": "x86_64"
+    }
+  },
+  "primary_metric": "time_wall_clock",
+  "results": [
+    {
+      "command": "rush sql \"SET threads = 1; SELECT id, category, v_float, rank() OVER (PARTITION BY category ORDER BY v_float DESC) AS rank FROM rows_10000\" /bench/data/rows_10000.csv",
+      "measurements": [
+        {
+          "time_wall_clock": {
+            "value": 6.397811107,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 6.309088,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 5.309119,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 0.999969,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 179154944.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        },
+        {
+          "time_wall_clock": {
+            "value": 6.936278743,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 6.7759409999999995,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 5.792383,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 0.9835579999999999,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 178900992.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        },
+        {
+          "time_wall_clock": {
+            "value": 6.496070515,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 6.394552,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 5.443112,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 0.95144,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 178819072.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        },
+        {
+          "time_wall_clock": {
+            "value": 6.8771503460000005,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 6.793226,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 5.868557,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 0.924669,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 178917376.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        },
+        {
+          "time_wall_clock": {
+            "value": 6.389054709,
+            "unit": "second"
+          },
+          "time_cpu": {
+            "value": 6.279528,
+            "unit": "second"
+          },
+          "time_user": {
+            "value": 5.363404,
+            "unit": "second"
+          },
+          "time_system": {
+            "value": 0.9161239999999999,
+            "unit": "second"
+          },
+          "memory_peak_resident": {
+            "value": 178520064.0,
+            "unit": "byte"
+          },
+          "exit_code": 0
+        }
+      ],
+      "summary": {
+        "memory_peak_resident": {
+          "unit": "byte",
+          "count": 5,
+          "mean": 178862489.6,
+          "stddev": 228672.75051654055,
+          "median": 178900992.0,
+          "min": 178520064.0,
+          "max": 179154944.0
+        },
+        "time_cpu": {
+          "unit": "second",
+          "count": 5,
+          "mean": 6.510467,
+          "stddev": 0.2538462661454761,
+          "median": 6.394552,
+          "min": 6.279528,
+          "max": 6.793226
+        },
+        "time_system": {
+          "unit": "second",
+          "count": 5,
+          "mean": 0.955152,
+          "stddev": 0.03633745086683986,
+          "median": 0.95144,
+          "min": 0.9161239999999999,
+          "max": 0.999969
+        },
+        "time_user": {
+          "unit": "second",
+          "count": 5,
+          "mean": 5.555314999999999,
+          "stddev": 0.25707664359778,
+          "median": 5.443112,
+          "min": 5.309119,
+          "max": 5.868557
+        },
+        "time_wall_clock": {
+          "unit": "second",
+          "count": 5,
+          "mean": 6.619273084,
+          "stddev": 0.26656052340286157,
+          "median": 6.496070515,
+          "min": 6.389054709,
+          "max": 6.936278743
+        }
+      }
+    }
+  ]
+}
