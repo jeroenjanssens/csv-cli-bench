@@ -229,19 +229,48 @@ function whyFailed(c) {
     : CAUSES[`${f.tool}|${f.task}`] || `${f.status === "wrong" ? "wrong answer" : f.status}${f.detail ? `: ${f.detail.slice(0, 200)}` : ""}`;
   return why + (f.size < c.size && !projected(f) ? `. Failed at ${fmtRows(f.size)} rows, so not run at larger sizes` : "");
 }
-// The red "✗ n": hover, focus or tap for the tasks behind it, grouped by reason.
-function failPill(tool, cells, attrs = {}) {
-  const pill = h("span", {class: "status bad why", tabindex: 0, "aria-describedby": "tooltip", ...attrs}, `✗ ${cells.length}`);
+// Why a tool has no command for a task, from the tools' notes and PLAN.md: the first entry that matches counts.
+const AWKS = ["mawk", "bwk-awk", "goawk", "frawk", "busybox-awk"], UNIX = ["coreutils", "gnu-coreutils"];
+const UNSUPPORTED = [
+  [["zsv"], null, "zsv's own commands only count rows and select rows and columns. For the rest it passes the data to SQLite, which is a separate entry: zsv sql"],
+  [["zsv-sql"], ["t07_filter_regex"], "SQLite has no regular expressions of its own, and zsv adds none"],
+  [["sq"], ["t07_filter_regex"], "sq's query language has no regular expressions, and neither has the SQLite underneath"],
+  [["sq"], ["t22_anti_join"], "it needs a join of two CSV sources, which fails in this version (a bug in sq)"],
+  [AWKS, null, "standard AWK can't sort, and this task needs it (GNU Awk can)"],
+  [UNIX, null, "it takes calculating with numbers or comparing them, which head, cut, grep, sort, join and the like don't do"],
+  [["xsv"], ["t05_filter_num", "t08_derive", "t12_agg", "t13_groupby_low", "t14_groupby_high", "t20_na_fill", "t23_case", "t24_domain", "t30_year"],
+    "xsv has no expressions: no numeric filters, computed columns or aggregates per group"],
+  [["datamash"], ["t05_filter_num", "t06_filter_str", "t07_filter_regex", "t19_na_filter"], "datamash can't filter rows"],
+  [["datamash"], ["t09_sort_num", "t10_sort_multi", "t11_topn"], "datamash has no numeric or descending sort"],
+  [["datamash"], ["t16_join_small", "t17_join_large", "t22_anti_join"], "datamash can't join files"],
+  [["datamash"], ["t18_na_count", "t21_na_mean"], "datamash doesn't treat an empty field as a missing value"],
+  [["datamash"], ["t15_distinct"], "datamash can't leave out the extra result column"],
+  [["xan"], ["t10_sort_multi"], "two sorts in a row work, but xan doesn't document that its sort is stable"],
+  [["xan"], ["t31_rank"], "xan's ranks either break ties or leave no gaps; this task needs ties to share a rank, with gaps after them"],
+];
+const whyUnsupported = (tool, task) => UNSUPPORTED.find(([tools, tasks]) => tools.includes(tool) && (!tasks || tasks.includes(task)))?.[2]
+  || "no command for it found in the tool's documentation. If you know one, please open an issue on GitHub";
+const sentence = (s) => /^(sq|zsv|xsv|xan|datamash)\b/.test(s) ? s : s[0].toUpperCase() + s.slice(1);
+// "✗ n" (not solved) and "– n" (not supported): hover, focus or tap for the tasks behind it, grouped by reason.
+function reasonPill(tool, kind, tasks, why, attrs = {}) {
+  const [sign, cls, what] = kind === "bad" ? ["✗", "bad", "not solved"] : ["–", "na", "not supported"];
+  const pill = h("span", {class: `status ${cls} why`, tabindex: 0, "aria-describedby": "tooltip", ...attrs}, `${sign} ${tasks.length}`);
   const nodes = () => [
-    h("div", {class: "k"}, `${toolsById.get(tool).label} · ${plural(cells.length, "task")} not solved at ${fmtRows(state.size)} rows`),
-    ...[...d3.group(cells, whyFailed)].map(([why, cs]) => h("div", {class: "reason"},
-      h("strong", {}, cs.map((c) => tasksById.get(c.task).short).join(" · ")), `: ${why}.`))];
+    h("div", {class: "k"}, `${toolsById.get(tool).label} · ${plural(tasks.length, "task")} ${what}${kind === "bad" ? ` at ${fmtRows(state.size)} rows` : ""}`),
+    ...[...d3.group(tasks, why)].map(([reason, ks]) => h("div", {class: "reason"},
+      h("div", {}, `${sentence(reason)}.`), h("div", {class: "k"}, ks.map((k) => tasksById.get(k).short).join(" · "))))];
   pill.addEventListener("mousemove", (e) => showTip(e, nodes()));
   pill.addEventListener("mouseleave", hideTip);
   pill.addEventListener("focus", () => { const b = pill.getBoundingClientRect(); showTip({clientX: b.left, clientY: b.bottom - 8}, nodes()); });
   pill.addEventListener("blur", hideTip);
   return pill;
 }
+const failPill = (tool, cells, attrs) => reasonPill(tool, "bad", cells.map((c) => c.task), (k) => whyFailed(cell(tool, k)), attrs);
+const unsupportedPill = (tool, tasks, attrs) => reasonPill(tool, "na", tasks, (k) => whyUnsupported(tool, k), attrs);
+const unsupportedTasks = (tool) => dataTasks.map((k) => k.id).filter((k) => {
+  const c = cell(tool, k);
+  return !pending(tool, k, c) && (!c || c.status === "unsupported");
+});
 const failedCells = (tool) => dataTasks.map((k) => cell(tool, k.id)).filter((c) => c && c.status !== "ok" && c.status !== "unsupported");
 function cellTip(c) {
   const t = toolsById.get(c.tool), k = tasksById.get(c.task);
@@ -444,7 +473,8 @@ function viewOverview() {
         h("td", {}, h("span", {class: "cov", title: `${cov.ok} correct, ${cov.bad} failed, ${cov.na} not supported`},
             h("span", {class: "ok", style: `width:${100 * cov.ok / dataTasks.length}%`}),
             h("span", {class: "bad", style: `width:${100 * cov.bad / dataTasks.length}%`})),
-          " ", `${cov.ok}/${dataTasks.length}`, cov.bad ? failPill(t.id, failedCells(t.id), {style: "margin-left:.4rem"}) : null),
+          " ", `${cov.ok}/${dataTasks.length}`, cov.bad ? failPill(t.id, failedCells(t.id), {style: "margin-left:.4rem"}) : null,
+          cov.na ? unsupportedPill(t.id, unsupportedTasks(t.id), {style: "margin-left:.4rem"}) : null),
         h("td", {class: "num"}, st && st.status === "ok" ? fmtTime(st.median) : "–"),
         h("td", {class: "num"}, ms.total ? `${ms.pass}/${ms.total}` : "–"),
         h("td", {class: "muted", title: t.version_output || ""}, t.version || ""));
@@ -462,7 +492,7 @@ function viewOverview() {
       h("h2", {}, "Ranking"),
       h("p", {class: "muted"}, `Ranked by the geometric mean of each tool's ${m.term} relative to ${lowestOf()} for each task, `,
         "over the tasks the tool solves. A tool that solves few tasks can rank high: read the ranking together with ",
-        h("em", {}, "Tasks solved"), ". ", h("a", {href: link("about", "faq")}, "Why doesn't the first tool show 1.0×?"),
+        h("em", {}, "Tasks solved"), ". Hover over ✗ (not solved) or – (not supported) for the reasons. ", h("a", {href: link("about", "faq")}, "Why doesn't the first tool show 1.0×?"),
         " Startup is the time to print the value 1, which dominates at small sizes. ",
         "Messy CSV: quirks (of 8) for which every supported task was answered correctly."),
       chips, table),
@@ -504,7 +534,12 @@ function heatTable(tools) {
     dataTasks.map((k) => {
       const c = cell(t.id, k.id);
       if (pending(t.id, k.id, c)) return h("td", {class: "pending", title: `${t.label}: ${k.short} ${NOT_YET} at ${fmtRows(state.size)} rows (run in progress)`}, "…");
-      if (!c || c.status === "unsupported") return h("td", {class: "na", title: `${t.label}: ${k.short} not supported`}, "–");
+      if (!c || c.status === "unsupported") {
+        const td = h("td", {class: "na", tabindex: 0}, "–");
+        td.addEventListener("mousemove", (e) => showTip(e, [h("div", {class: "k"}, `${t.label} · ${k.short}`), h("div", {class: "v"}, "not supported"), h("div", {}, `${whyUnsupported(t.id, k.id)}.`)]));
+        td.addEventListener("mouseleave", hideTip);
+        return td;
+      }
       if (c.status !== "ok") {
         const skipped = c.status === "skipped";  // failed at a smaller size: not a new failure
         const td = h("td", {class: `${skipped ? "na" : "bad"}${otherEngine(c) ? " alt" : ""}`, tabindex: 0}, skipped ? "·" : "✗");
@@ -731,7 +766,7 @@ function viewCorrectness() {
       h("td", {class: "num"}, r.wrong ? failPill(r.t.id, failedCells(r.t.id).filter((c) => c.status === "wrong")) : "0"),
       h("td", {class: "num"}, r.error ? failPill(r.t.id, failedCells(r.t.id).filter((c) => ["error", "timeout", "oom"].includes(c.status))) : "0"),
       h("td", {class: "num"}, r.skipped || "0"),
-      h("td", {class: "num muted"}, r.na)))));
+      h("td", {class: "num muted"}, unsupportedTasks(r.t.id).length ? unsupportedPill(r.t.id, unsupportedTasks(r.t.id)) : "0")))));
 
   // Messy CSV
   const quirkOrder = ["quoted_comma", "embedded_newline", "escaped_quote", "all_quoted", "crlf", "bom", "utf8", "no_final_newline"]
