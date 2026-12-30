@@ -29,7 +29,7 @@ def test_published_csv_files_match_the_json():
         cells = {(c["tool"], c["task"], c["size"], {"multi": "default", "single": "one"}[c["mode"]]): c
                  for c in json.loads((SITE / r["file"]).read_text())["cells"]}
         keys = ["tool", "task", "rows", "threads"]
-        results = pl.read_csv(SITE / r["results_csv"], infer_schema_length=None)
+        results = pl.read_csv(gzip.decompress((SITE / r["results_csv"]).read_bytes()), infer_schema_length=None)
         assert set(results.select(keys).iter_rows()) == set(cells) and len(results) == len(cells)
         for row in results.iter_rows(named=True):
             c = cells[tuple(row[k] for k in keys)]

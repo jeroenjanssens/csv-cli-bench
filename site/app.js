@@ -971,7 +971,7 @@ function dataCard() {
   const file = (href, name, ...text) => h("li", {}, h("a", {href, download: ""}, name), ": ", ...text);
   return h("div", {class: "card", id: "data"}, h("h2", {}, "Download the data"),
     h("ul", {},
-      file(e.results_csv, "Results (CSV)", `one row per tool, task, size and thread setting (${d3.format(",")(D.cells.length)} rows): the status, `,
+      file(e.results_csv, "Results (CSV, gzipped)", `one row per tool, task, size and thread setting (${d3.format(",")(D.cells.length)} rows): the status, `,
         "the medians with their spread, and the command. Tasks that a tool doesn't support or didn't solve are in it too, without times."),
       file(e.runs_csv, "Every run (CSV, gzipped)", `one row per timed run (${d3.format(",")(runs)} rows): wall, user, system and CPU time, and peak memory.`),
       file(e.file, "Everything (JSON)", "what this site reads: the results, wall times of every run, tools, machine and messy-CSV check.")),

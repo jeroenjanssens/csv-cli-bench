@@ -295,10 +295,10 @@ def main(argv: list[str]) -> int:
         out = SITE / "runs" / run.relative_to(ROOT / "results").with_suffix(".json")
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(data, separators=(",", ":"), allow_nan=False, default=str))
-        results_file, runs_file = out.with_name(f"{out.stem}-results.csv"), out.with_name(f"{out.stem}-runs.csv.gz")
-        results.write_csv(results_file, float_scientific=False)
-        # Compressed, as it has a row per run; without a timestamp, so the same data gives the same file.
-        runs_file.write_bytes(gzip.compress(runs_csv(run).write_csv(float_scientific=False).encode(), 9, mtime=0))
+        results_file, runs_file = out.with_name(f"{out.stem}-results.csv.gz"), out.with_name(f"{out.stem}-runs.csv.gz")
+        for file, df in ((results_file, results), (runs_file, runs_csv(run))):
+            # Without a timestamp, so the same data gives the same file.
+            file.write_bytes(gzip.compress(df.write_csv(float_scientific=False).encode(), 9, mtime=0))
         sizes = sorted({c["size"] for c in data["cells"] if c["task"] != "t00_one"})
         index.append({"machine": key, "machine_id": spec["id"], "label": spec["label"], "github": data["meta"]["github"],
                       "partial": bool(spec.get("partial")),
