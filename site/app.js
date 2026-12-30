@@ -394,6 +394,8 @@ function renderScenario() {
   document.querySelector(`input[name=mode][value=${state.mode}]`).checked = true;
   document.querySelector(`input[name=metric][value=${state.metric}]`).checked = true;
   $("#download").href = D.entry.file;
+  $("#download-results").href = D.entry.results_csv;
+  $("#download-runs").href = D.entry.runs_csv;
   const planned = D.meta.sizes_planned || [];
   const todo = planned.filter((z) => !sizes.includes(z));
   // Sizes some tools have reached and others not yet: cells with a command but no result.
@@ -963,6 +965,21 @@ function faqCard() {
       h("summary", {}, q), ps.filter(Boolean).map((p) => h("p", {}, p)))));
 }
 
+// The files of the chosen machine's run, and what their columns mean.
+function dataCard() {
+  const e = D.entry, runs = d3.sum(D.cells, (c) => c.n || 0), code = (s) => h("code", {}, s);
+  const file = (href, name, ...text) => h("li", {}, h("a", {href, download: ""}, name), ": ", ...text);
+  return h("div", {class: "card", id: "data"}, h("h2", {}, "Download the data"),
+    h("ul", {},
+      file(e.results_csv, "Results (CSV)", `one row per tool, task, size and thread setting (${d3.format(",")(D.cells.length)} rows): the status, `,
+        "the medians with their spread, and the command. Tasks that a tool doesn't support or didn't solve are in it too, without times."),
+      file(e.runs_csv, "Every run (CSV, gzipped)", `one row per timed run (${d3.format(",")(runs)} rows): wall, user, system and CPU time, and peak memory.`),
+      file(e.file, "Everything (JSON)", "what this site reads: the results, wall times of every run, tools, machine and messy-CSV check.")),
+    h("p", {}, "Join the two CSV files on ", code("tool"), ", ", code("task"), ", ", code("rows"), " and ", code("threads"), ". ",
+      "Columns that end in ", code("_s"), " are seconds, and in ", code("_bytes"), " bytes. ", code("threads"), " is ", code("default"), " or ", code("one"),
+      ". The confidence interval (", code("wall_ci_low_s"), ", ", code("wall_ci_high_s"), ") is the range of the runs if there are fewer than 6."));
+}
+
 function viewAbout() {
   const m = D.meta;
   const rows = [
@@ -990,6 +1007,7 @@ function viewAbout() {
         h("li", {}, `Limits: ${m.timeout ? `${m.timeout / 60} minutes` : "a timeout"} and ${m.memory_limit && m.memory_limit !== "max" ? fmtBytes(+m.memory_limit) : "no memory limit"} per run, no swap.`)),
         h("p", {}, h("a", {href: `${m.repo}/blob/main/report/methodology.qmd`}, "The full methodology"), " · ",
           h("a", {href: `${m.repo}/blob/main/PLAN.md`}, "design notes and findings")))),
+    dataCard(),
     faqCard(),
     runsCard(m),
     machineCard(D.machine, m),
@@ -1261,10 +1279,10 @@ async function main() {
   stickyScenario();
   toFaq();
 }
-// #/about/faq: scroll to the questions, below the sticky bars.
+// #/about/faq and #/about/data: scroll to that card, below the sticky bars.
 function toFaq() {
-  if (state.view !== "about" || state.arg !== "faq") return;
-  const el = $("#faq"), bar = $(".scenario");
+  if (state.view !== "about" || !["faq", "data"].includes(state.arg)) return;
+  const el = $(`#${state.arg}`), bar = $(".scenario");
   if (el) scrollTo(0, el.getBoundingClientRect().top + scrollY - bar.getBoundingClientRect().bottom - 12);
 }
 main().catch((e) => { view.replaceChildren(h("p", {}, `Could not load the results: ${e.message}`)); console.error(e); });

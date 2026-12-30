@@ -141,7 +141,9 @@ The site (`site/`) is static HTML with Observable Plot and d3 (vendored,
 pinned in `site/vendor/`). It publishes one run per machine, the runs
 listed in `report/site-runs.txt` (the first is the default), and the reader
 chooses the machine in the bar at the top, which stays in view while
-scrolling. `site/data.json` is the index; `site/runs/` holds one file per run.
+scrolling. `site/data.json` is the index; `site/runs/` holds three files per run: the JSON that
+the site reads, `-results.csv` (one row per cell) and `-runs.csv.gz` (one row per
+timed run); the About page explains the columns.
 Runs from before `machine.json` existed get a partial description from
 `env.json`. It has five views:
 

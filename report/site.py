@@ -22,6 +22,7 @@ P(j <= B < k) >= 0.95 for B ~ Binomial(n, 1/2). With fewer than 6 runs no
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import math
@@ -225,6 +226,42 @@ def build(run: Path) -> dict:
     }
 
 
+THREADS = {"multi": "default", "single": "one"}
+
+
+def results_csv(data: dict) -> pl.DataFrame:
+    """One row per tool, task, size and thread setting: whether it was right, and the medians."""
+    tools = {t["id"]: t for t in data["tools"]}
+    titles = {t["id"]: t["title"] for t in data["tasks"]}
+    rows = []
+    for c in data["cells"]:
+        t = tools[c["tool"]]
+        rows.append({
+            "tool": c["tool"], "tool_name": t["label"], "version": t["version"],
+            "task": c["task"], "task_title": titles[c["task"]], "rows": c["size"], "threads": THREADS[c["mode"]],
+            "status": c["status"], "detail": " ".join((c.get("detail") or "").split()) or None,
+            "timed_runs": c.get("n"), "rounds": c.get("rounds"),
+            "wall_median_s": c.get("median"), "wall_q1_s": c.get("q1"), "wall_q3_s": c.get("q3"),
+            "wall_min_s": c.get("min"), "wall_max_s": c.get("max"),
+            "wall_ci_low_s": c.get("ci_lo"), "wall_ci_high_s": c.get("ci_hi"),
+            "cpu_median_s": c.get("cpu"), "peak_memory_median_bytes": None if c.get("rss") is None else round(c["rss"]),
+            "interface": c.get("interface"), "command": c.get("command"),
+        })
+    df = pl.DataFrame(rows, infer_schema_length=None)
+    return df.with_columns(pl.col("^.*_s$").round(7)).sort("task", "rows", "threads", "tool")
+
+
+def runs_csv(run: Path) -> pl.DataFrame:
+    """One row per timed run, of the tools that the site shows."""
+    df = renamed(pl.read_parquet(run / "measurements.parquet")).filter(~pl.col("tool").is_in(list(hidden_tools())))
+    return df.select(
+        "tool", "task", pl.col("size").alias("rows"), pl.col("mode").replace_strict(THREADS).alias("threads"), "round", "run",
+        pl.col("time_wall_clock").round(7).alias("wall_s"), pl.col("time_user").round(7).alias("user_s"),
+        pl.col("time_system").round(7).alias("system_s"), pl.col("time_cpu").round(7).alias("cpu_s"),
+        pl.col("memory_peak_resident").cast(pl.Int64).alias("peak_memory_bytes"),
+    ).sort("task", "rows", "threads", "tool", "round", "run")
+
+
 def version_assets() -> None:
     """Point index.html at style.css and app.js with a hash of their contents, so browsers fetch them again when they change."""
     html = (SITE / "index.html").read_text()
@@ -249,6 +286,7 @@ def main(argv: list[str]) -> int:
     index = []
     for run in runs:
         data = build(run)
+        results = results_csv(data)
         tasks = data.pop("tasks")
         spec = data["machine"]
         key = str(run.parent.relative_to(ROOT / "results"))  # <user>/<machine>
@@ -257,10 +295,15 @@ def main(argv: list[str]) -> int:
         out = SITE / "runs" / run.relative_to(ROOT / "results").with_suffix(".json")
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(data, separators=(",", ":"), allow_nan=False, default=str))
+        results_file, runs_file = out.with_name(f"{out.stem}-results.csv"), out.with_name(f"{out.stem}-runs.csv.gz")
+        results.write_csv(results_file, float_scientific=False)
+        # Compressed, as it has a row per run; without a timestamp, so the same data gives the same file.
+        runs_file.write_bytes(gzip.compress(runs_csv(run).write_csv(float_scientific=False).encode(), 9, mtime=0))
         sizes = sorted({c["size"] for c in data["cells"] if c["task"] != "t00_one"})
         index.append({"machine": key, "machine_id": spec["id"], "label": spec["label"], "github": data["meta"]["github"],
                       "partial": bool(spec.get("partial")),
-                      "run": data["meta"]["run"], "file": str(out.relative_to(SITE)), "started": data["meta"]["started"],
+                      "run": data["meta"]["run"], "file": str(out.relative_to(SITE)),
+                      "results_csv": str(results_file.relative_to(SITE)), "runs_csv": str(runs_file.relative_to(SITE)), "started": data["meta"]["started"],
                       "tools": len(data["tools"]), "sizes": sizes, "rounds": data["meta"]["rounds"]})
         print(f"wrote {out.relative_to(ROOT)} ({out.stat().st_size / 1e6:.1f} MB, {len(data['cells'])} cells): {spec['label']}",
               file=sys.stderr)
@@ -268,9 +311,9 @@ def main(argv: list[str]) -> int:
         if sum(o["label"] == r["label"] for o in index) > 1:
             r["label"] += f" ({r['github'] or 'anonymous'})"
     # Runs no longer published leave stale files behind.
-    keep = {SITE / r["file"] for r in index}
-    for f in (SITE / "runs").rglob("*.json"):
-        if f not in keep:
+    keep = {SITE / r[k] for r in index for k in ("file", "results_csv", "runs_csv")}
+    for f in (SITE / "runs").rglob("*"):
+        if f.is_file() and f not in keep:
             f.unlink()
     for d in sorted((SITE / "runs").rglob("*"), key=lambda p: -len(p.parts)):
         if d.is_dir() and not any(d.iterdir()):
