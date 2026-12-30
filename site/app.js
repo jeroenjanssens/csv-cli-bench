@@ -197,6 +197,52 @@ function showTip(evt, nodes) {
   tip.style.left = `${x}px`; tip.style.top = `${y}px`;
 }
 const hideTip = () => { tip.hidden = true; };
+
+// ---- why a cell failed ------------------------------------------------------------------
+// What is behind the wrong answers and errors, from the tools' notes. The rest (out of memory, too slow) explains itself.
+const SQ_JOIN = "sq looks for a table (data_2) that doesn't exist when it joins two CSV sources: a bug in this version";
+const CAUSES = {
+  "datafusion|t02_head": "returned 10 rows, but not the first 10 of the file: with several threads it reads a large file in parallel, and LIMIT without ORDER BY takes whichever rows come first (SQL allows that)",
+  "frawk|t20_na_fill": "assigning to a field doesn't change the record in CSV mode, so the missing values stay empty: a bug in frawk",
+  "frawk|t28_rename": "changing the record doesn't work in CSV mode, so the columns keep their old names: a bug in frawk",
+  "sq|t16_join_small": SQ_JOIN,
+  "sq|t17_join_large": SQ_JOIN,
+  "csvtk|t17_join_large": "returned no rows: most likely the join ran out of memory, which its pipe hides",
+};
+const projected = (c) => c.status === "skipped" && /^projected/.test(c.detail || "");
+// A size is skipped after a failure at a smaller one, which can itself be skipped: follow them to the failure.
+function rootFailure(c) {
+  for (let i = 0; i < 20 && c.status === "skipped" && !projected(c); i++) {
+    const n = +(/ at (\d+) rows$/.exec(c.detail || "")?.[1] ?? 0);
+    const next = cellIndex.get(key(c.tool, c.task, n, c.mode)) || cellIndex.get(key(c.tool, c.task, n, "multi"));
+    if (!next || next === c || next.status === "ok") break;
+    c = next;
+  }
+  return c;
+}
+function whyFailed(c) {
+  const f = rootFailure(c), limit = `${D.meta.timeout} s`;
+  const why = projected(f) ? `not run: it would take more than ${limit}, judging by a smaller size`
+    : f.status === "oom" ? `ran out of memory${D.meta.memory_limit > 0 ? ` (the limit is ${fmtBytes(+D.meta.memory_limit)})` : ""}`
+    : f.status === "timeout" ? `took more than ${limit}, the time limit`
+    : f.status === "skipped" ? `skipped: ${f.detail}`
+    : CAUSES[`${f.tool}|${f.task}`] || `${f.status === "wrong" ? "wrong answer" : f.status}${f.detail ? `: ${f.detail.slice(0, 200)}` : ""}`;
+  return why + (f.size < c.size && !projected(f) ? `. Failed at ${fmtRows(f.size)} rows, so not run at larger sizes` : "");
+}
+// The red "✗ n": hover, focus or tap for the tasks behind it, grouped by reason.
+function failPill(tool, cells, attrs = {}) {
+  const pill = h("span", {class: "status bad why", tabindex: 0, "aria-describedby": "tooltip", ...attrs}, `✗ ${cells.length}`);
+  const nodes = () => [
+    h("div", {class: "k"}, `${toolsById.get(tool).label} · ${plural(cells.length, "task")} not solved at ${fmtRows(state.size)} rows`),
+    ...[...d3.group(cells, whyFailed)].map(([why, cs]) => h("div", {class: "reason"},
+      h("strong", {}, cs.map((c) => tasksById.get(c.task).short).join(" · ")), `: ${why}.`))];
+  pill.addEventListener("mousemove", (e) => showTip(e, nodes()));
+  pill.addEventListener("mouseleave", hideTip);
+  pill.addEventListener("focus", () => { const b = pill.getBoundingClientRect(); showTip({clientX: b.left, clientY: b.bottom - 8}, nodes()); });
+  pill.addEventListener("blur", hideTip);
+  return pill;
+}
+const failedCells = (tool) => dataTasks.map((k) => cell(tool, k.id)).filter((c) => c && c.status !== "ok" && c.status !== "unsupported");
 function cellTip(c) {
   const t = toolsById.get(c.tool), k = tasksById.get(c.task);
   const nodes = [h("div", {class: "k"}, `${t.label} · ${k.short} · ${fmtRows(c.size)} rows`)];
@@ -206,7 +252,7 @@ function cellTip(c) {
     if (m.ci) nodes.push(h("div", {class: "k"}, `95% CI ${fmtTime(c.ci_lo)} – ${fmtTime(c.ci_hi)}${c.ci_exact ? "" : " (range: too few runs)"} · ${plural(c.n, "run")}`));
     if (c.in_file_order === false) nodes.push(h("div", {class: "k"}, "Rows not in file order (allowed for this task)"));
   } else {
-    nodes.push(h("div", {class: "v"}, c.status), c.detail ? h("div", {class: "k"}, c.detail.slice(0, 300)) : null);
+    nodes.push(h("div", {class: "v"}, c.status), h("div", {}, `${whyFailed(c)}.`), c.detail ? h("div", {class: "k"}, c.detail.slice(0, 300)) : null);
   }
   if (c.interface) nodes.push(h("div", {class: "k"}, `Interface: ${c.interface}${otherEngine(c) ? " (not the tool's own commands)" : ""}`));
   if (c.command) nodes.push(h("code", {}, c.command));
@@ -398,7 +444,7 @@ function viewOverview() {
         h("td", {}, h("span", {class: "cov", title: `${cov.ok} correct, ${cov.bad} failed, ${cov.na} not supported`},
             h("span", {class: "ok", style: `width:${100 * cov.ok / dataTasks.length}%`}),
             h("span", {class: "bad", style: `width:${100 * cov.bad / dataTasks.length}%`})),
-          " ", `${cov.ok}/${dataTasks.length}`, cov.bad ? h("span", {class: "status bad", style: "margin-left:.4rem"}, `✗ ${cov.bad}`) : null),
+          " ", `${cov.ok}/${dataTasks.length}`, cov.bad ? failPill(t.id, failedCells(t.id), {style: "margin-left:.4rem"}) : null),
         h("td", {class: "num"}, st && st.status === "ok" ? fmtTime(st.median) : "–"),
         h("td", {class: "num"}, ms.total ? `${ms.pass}/${ms.total}` : "–"),
         h("td", {class: "muted", title: t.version_output || ""}, t.version || ""));
@@ -682,8 +728,8 @@ function viewCorrectness() {
     h("tbody", {}, counts.map((r) => h("tr", {},
       h("td", {}, h("a", {href: link("tool", r.t.id)}, r.t.label)),
       h("td", {class: "num"}, r.ok),
-      h("td", {class: "num"}, r.wrong ? h("span", {class: "status bad"}, `✗ ${r.wrong}`) : "0"),
-      h("td", {class: "num"}, r.error ? h("span", {class: "status bad"}, `✗ ${r.error}`) : "0"),
+      h("td", {class: "num"}, r.wrong ? failPill(r.t.id, failedCells(r.t.id).filter((c) => c.status === "wrong")) : "0"),
+      h("td", {class: "num"}, r.error ? failPill(r.t.id, failedCells(r.t.id).filter((c) => ["error", "timeout", "oom"].includes(c.status))) : "0"),
       h("td", {class: "num"}, r.skipped || "0"),
       h("td", {class: "num muted"}, r.na)))));
 
