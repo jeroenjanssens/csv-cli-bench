@@ -69,7 +69,7 @@ const BAD = new Set(["wrong", "error", "timeout", "oom"]);
 // INDEX: the machines and their runs (data.json). D: the run of the chosen machine.
 let INDEX, D, cellIndex, toolsById, tasksById, sizes, dataTasks;
 const runs = new Map();  // file -> Promise of the run's data
-const state = {view: "overview", arg: null, machine: null, size: null, mode: "multi", metric: "wall", kinds: null, relSelected: false, dotLabels: true, hl: null, values: "rel"};
+const state = {view: "overview", arg: null, machine: null, size: null, mode: "multi", metric: "wall", kinds: null, complete: false, relSelected: false, dotLabels: true, hl: null, values: "rel"};
 
 function readHash() {
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
@@ -82,6 +82,7 @@ function readHash() {
   state.mode = q.get("mode") === "single" ? "single" : "multi";
   state.metric = METRICS[q.get("metric")] ? q.get("metric") : "wall";
   state.values = q.get("values") === "abs" ? "abs" : "rel";
+  state.complete = q.get("complete") === "1";
 }
 async function loadRun() {
   const entry = INDEX.runs.find((r) => r.machine === state.machine);
@@ -101,6 +102,7 @@ async function loadRun() {
 function link(v, arg, extra = {}) {
   const q = new URLSearchParams({machine: state.machine, size: state.size, mode: state.mode, metric: state.metric, ...extra});
   if (state.values === "abs") q.set("values", "abs");
+  if (state.complete) q.set("complete", "1");
   return `#/${v}${arg ? "/" + encodeURIComponent(arg) : ""}?${q}`;
 }
 function go(v, arg) { location.hash = link(v, arg); }
@@ -115,7 +117,7 @@ function cell(tool, task, size = state.size, mode = state.mode) {
 const value = (c) => c && c.status === "ok" ? c[METRICS[state.metric].key] : null;
 // The tools "the fastest" is taken from: all of them, or (on the overview, with the toggle on)
 // only the kinds selected there.
-const relSelected = () => state.view === "overview" && state.relSelected && !!state.kinds;
+const relSelected = () => state.view === "overview" && state.relSelected && filtered();
 const basePool = () => relSelected() ? shownTools() : D.tools;
 // What a ratio is relative to, in the words of the chosen metric: "the lowest peak memory (of the selected tools)".
 const lowestOf = () => `the lowest ${METRICS[state.metric].term}${relSelected() ? " of the selected tools" : ""}`;
@@ -162,7 +164,10 @@ function messyScore(tool) {
 function ranked(tools) {
   return [...tools].sort((a, b) => (toolScore(a.id).gm ?? Infinity) - (toolScore(b.id).gm ?? Infinity));
 }
-const shownTools = () => D.tools.filter((t) => !state.kinds || state.kinds.has(t.kind));
+// The overview's filters: kinds of tools, and only the tools that solve every task at this size and thread setting.
+const filtered = () => !!state.kinds || state.complete;
+const solvesAll = (tool) => coverage(tool).ok === dataTasks.length;
+const shownTools = () => D.tools.filter((t) => (!state.kinds || state.kinds.has(t.kind)) && (!state.complete || solvesAll(t.id)));
 
 // ---- color ---------------------------------------------------------------------------
 function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
@@ -428,8 +433,12 @@ function viewOverview() {
         if (!state.kinds.size) state.kinds = null;
         render();
       }}, k)),
-    h("label", {class: "toggle", title: state.kinds ? "" : "Select one or more kinds first"},
-      h("input", {type: "checkbox", checked: state.relSelected, disabled: !state.kinds,
+    h("label", {class: "toggle", title: `At ${fmtRows(state.size)} rows, ${state.mode === "multi" ? "default threads" : "one thread. Single-threaded tools are only timed with default threads, so they don't count here"}`},
+      h("input", {type: "checkbox", checked: state.complete,
+        onchange: (e) => { state.complete = e.target.checked; history.replaceState(null, "", link(state.view, state.arg)); render(); }}),
+      ` Only tools that solve all ${dataTasks.length} tasks (${D.tools.filter((t) => solvesAll(t.id)).length})`),
+    h("label", {class: "toggle", title: filtered() ? "" : "Select one or more kinds, or only the tools that solve all tasks, first"},
+      h("input", {type: "checkbox", checked: state.relSelected, disabled: !filtered(),
         onchange: (e) => { state.relSelected = e.target.checked; render(); }}),
       " Compare with the lowest of the selected tools"));
 
@@ -495,10 +504,10 @@ function viewOverview() {
         h("em", {}, "Tasks solved"), ". Hover over ✗ (not solved) or – (not supported) for the reasons. ", h("a", {href: link("about", "faq")}, "Why doesn't the first tool show 1.0×?"),
         " Startup is the time to print the value 1, which dominates at small sizes. ",
         "Messy CSV: quirks (of 8) for which every supported task was answered correctly."),
-      chips, table),
-    h("div", {class: "card"},
-      h("h2", {}, "Every tool, every task"),
-      valuesSwitch(), heatLegend(), heatTable(tools)));
+      chips, tools.length ? table : h("p", {}, !D.tools.some((t) => coverage(t.id).ok) ? `Nothing was measured at ${fmtRows(state.size)} rows${state.mode === "single" ? " with one thread" : ""}.` : `No ${state.kinds ? "tool of the selected kinds" : "tool"} solves all ${dataTasks.length} tasks at ${fmtRows(state.size)} rows${state.mode === "single" ? " with one thread" : ""}.`)),
+    tools.length ? h("div", {class: "card"},
+      h("h2", {}, state.complete ? "Tools that solve every task" : "Every tool, every task"),
+      valuesSwitch(), heatLegend(), heatTable(tools)) : "");
 }
 
 // Relative (× the lowest) or absolute numbers in the heatmap; the colors stay relative.
