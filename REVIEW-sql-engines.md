@@ -57,6 +57,8 @@ I have nothing to propose for Polars: its commands are already what its docs sho
 
 ### DataFusion CLI (56.0.0, `cargo install`)
 
+*The review was done with 56.0.0. The benchmark uses 56.1.0 since 2026-12-31, with the same build settings.*
+
 **1. Build flags: the strongest point for DataFusion.**
 - DataFusion's workspace `Cargo.toml` sets `[profile.release] lto = true, codegen-units = 1` ([Cargo.toml](https://raw.githubusercontent.com/apache/datafusion/56.0.0/Cargo.toml)).
 - `cargo install datafusion-cli` builds the published crate, which doesn't carry the workspace's profile. So the image's binary has no LTO and 16 codegen units.

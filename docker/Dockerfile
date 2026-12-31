@@ -34,7 +34,7 @@ RUN cargo install xsv --version 0.13.0 --locked --root /opt/rust
 # DataFusion's CLI is distributed through crates.io only. The published crate does not
 # carry the release profile of DataFusion's workspace (LTO, one codegen unit), so set it.
 RUN CARGO_PROFILE_RELEASE_LTO=true CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
-    cargo install datafusion-cli --version 56.0.0 --locked --root /opt/rust
+    cargo install datafusion-cli --version 56.1.0 --locked --root /opt/rust
 
 # ---- frawk, with its LLVM backend ---------------------------------------------
 # frawk 0.4.8 (2023) needs LLVM 12 (llvm-sys 120). Ubuntu 22.04 still has it,
