@@ -43,7 +43,7 @@ Versions are the latest as of 2026-12-02 and get pinned in the image.
 | Tool | Version | Interface | Notes |
 |---|---|---|---|
 | Polars CLI (`polars`) | 0.10.0 (PyPI `polars-cli`, 2026-12-01) | SQL | Now lives in pola-rs/polars; the old pola-rs/polars-cli repo (0.9.0) is archived. **Default `--format preview` stops early, so use `--format csv`.** Flagged "unstable". |
-| DuckDB CLI | 2.0.1 | SQL | `-csv -c "…"`; set threads with `SET threads=…`. |
+| DuckDB CLI | 2.0.1 | SQL | `-c "COPY (…) TO '/dev/stdout' (FORMAT csv, HEADER)"`; set threads with `SET threads=…`. |
 | csvkit | 2.2.0 | verbs + `csvsql` | Python; will hit time and memory limits at large sizes. |
 | xsv | 0.13.0 (2018) | verbs | **Archived** (2025). Kept as a historical reference point next to its successors qsv and xan. |
 | AWK | gawk (5.3+, `--csv`), BWK "one true awk" 2nd ed. (`--csv`), mawk (fastest, not CSV-aware), GoAWK 1.32 (`--csv`) | AWK | Variants differ a lot in speed. CSV mode matters for correctness. |

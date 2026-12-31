@@ -31,8 +31,10 @@ FROM ${RUST} AS rust
 RUN apt-get update && apt-get install -y --no-install-recommends make && rm -rf /var/lib/apt/lists/*
 # xsv 0.13.0 (2018) with its own Cargo.lock; there is no arm64 release binary.
 RUN cargo install xsv --version 0.13.0 --locked --root /opt/rust
-# DataFusion's CLI is distributed through crates.io only.
-RUN cargo install datafusion-cli --version 56.0.0 --locked --root /opt/rust
+# DataFusion's CLI is distributed through crates.io only. The published crate does not
+# carry the release profile of DataFusion's workspace (LTO, one codegen unit), so set it.
+RUN CARGO_PROFILE_RELEASE_LTO=true CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+    cargo install datafusion-cli --version 56.0.0 --locked --root /opt/rust
 
 # ---- frawk, with its LLVM backend ---------------------------------------------
 # frawk 0.4.8 (2023) needs LLVM 12 (llvm-sys 120). Ubuntu 22.04 still has it,
@@ -72,6 +74,19 @@ RUN arch=none; [ "$TARGETARCH" = amd64 ] && arch=x86-64-v3; \
  && cd /tmp/zsv-* && ./configure --prefix=/opt/zsv --arch="$arch" \
  # zsv takes its version from git, and an archive has none: give it the tag's.
  && make install VERSION=1.4.4
+
+# ---- Quixote, from source (no release has the quixote program yet) ------------
+FROM ${UBUNTU} AS quixote
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl g++ cmake ninja-build \
+ && rm -rf /var/lib/apt/lists/*
+# Branch feature/csv-cli of jeroenjanssens/quixote; pin a release of kenn-io/quixote once one has the program.
+# Release, as the wheels are built; CSV only, which is all the tasks read.
+RUN curl -fsSL https://github.com/jeroenjanssens/quixote/archive/48268aee31c17cd1da38b52ee799a78452b7201b.tar.gz | tar xz -C /tmp \
+ && cmake -S /tmp/quixote-* -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+      -DQUIXOTE_BUILD_ADBC=OFF -DQUIXOTE_BUILD_PARQUET=OFF \
+ && cmake --build /tmp/build --target quixote_cli \
+ && install -D /tmp/build/quixote /opt/quixote/bin/quixote \
+ && /opt/quixote/bin/quixote -c "SELECT 1 AS one"
 
 # ---- Python: the harness environment (uv.lock) and Python tools --------------
 FROM ${UBUNTU} AS python
@@ -125,6 +140,7 @@ COPY --from=fetch /opt/r/ir /opt/r/rig /opt/infra/bin/
 COPY --from=rust /opt/rust/bin/xsv /opt/rust/bin/datafusion-cli /opt/tools/bin/
 COPY --from=frawk /opt/frawk/bin/frawk /opt/tools/bin/frawk
 COPY --from=zsv /opt/zsv/bin/zsv /opt/tools/bin/zsv
+COPY --from=quixote /opt/quixote/bin/quixote /opt/tools/bin/quixote
 COPY --from=python /opt/python /opt/python
 COPY --from=python /opt/venv /opt/venv
 COPY --from=python /opt/uv-tools /opt/uv-tools
