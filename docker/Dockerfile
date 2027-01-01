@@ -81,7 +81,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && rm -rf /var/lib/apt/lists/*
 # Branch feature/csv-cli of jeroenjanssens/quixote; pin a release of kenn-io/quixote once one has the program.
 # Release, as the wheels are built; CSV only, which is all the tasks read.
-RUN curl -fsSL https://github.com/jeroenjanssens/quixote/archive/ff8428cc6dd6573dadcd5a0a8f29f6b5d3a7eef0.tar.gz | tar xz -C /tmp \
+RUN curl -fsSL https://github.com/jeroenjanssens/quixote/archive/ab8a61cd80d32c783b33d57c335b32b108ff5585.tar.gz | tar xz -C /tmp \
  && cmake -S /tmp/quixote-* -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
       -DQUIXOTE_BUILD_ADBC=OFF -DQUIXOTE_BUILD_PARQUET=OFF \
  && cmake --build /tmp/build --target quixote_cli \
