@@ -31,9 +31,12 @@ t14_groupby_high = "csvtk {{j}}summary -g key -f v_int:count,v_int:sum {{data}}"
 t15_distinct = "sh -c 'csvtk {{j}}uniq -f name {{data}} | csvtk {{j}}cut -f name'"
 t16_join_small = "sh -c 'csvtk {{j}}join -f key {{data}} {{lookup_small}} | csvtk {{j}}cut -f id,key,label'"
 t17_join_large = "sh -c 'csvtk {{j}}join -f key {{data}} {{keys}} | csvtk {{j}}cut -f id,key,weight'"
+t18_na_count = '''sh -c 'echo na_v_na,na_s_na; echo "$(csvtk {{j}}grep -f v_na -r -p "^$" {{data}} | csvtk {{j}}nrow),$(csvtk {{j}}grep -f s_na -r -p "^$" {{data}} | csvtk {{j}}nrow)"' '''
 t19_na_filter = "csvtk {{j}}grep -f v_na -r -p . {{data}}"
 t20_na_fill = "csvtk {{j}}replace -f v_na -p '^$' -r 0 {{data}}"
 t21_na_mean = "csvtk {{j}}summary -i -f v_na:mean -w 15 {{data}}"
+# grep -v -P: the rows whose key is not in a file with one key per line (without a header).
+t22_anti_join = "bash -c 'csvtk {{j}}grep -v -f key -P <(csvtk {{j}}cut -f key {{keys}} | csvtk {{j}}del-header) {{data}} | csvtk {{j}}cut -f id,key'"
 t23_case = '''csvtk {{j}}mutate2 -n size -e '$v_float > 50 ? "big" : "small"' {{data}}'''
 t24_domain = '''sh -c 'csvtk {{j}}mutate -f email -n domain -p "@(.+)$" {{data}} | csvtk {{j}}cut -f id,domain' '''
 t25_gz_count = "csvtk {{j}}nrow {{data_gz}}"
