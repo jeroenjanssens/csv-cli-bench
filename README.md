@@ -14,6 +14,12 @@ See [PLAN.md](PLAN.md) for the design and the methodology.
 > [Conclusions](https://csv-cli-bench.jeroenjanssens.com/#/conclusions)
 > page follows the results.
 
+**Not a neutral party:** Jeroen Janssens, the author of this benchmark, also
+works on Quixote, one of the tools in it. It is built from a branch of
+[their fork](https://github.com/jeroenjanssens/quixote/pull/1), because no
+release of Quixote has the command-line program yet. Every tool gets the same
+checks, limits and timing, and every command is listed, so you can check them.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="report/figures/relative-dark.png">
   <img alt="Heat table: for every tool and task, how many times slower than the fastest tool" src="report/figures/relative-light.png">
