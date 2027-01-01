@@ -30,7 +30,7 @@ Median wall-clock time with default threads, at 100M rows (Return 1 reads no dat
 
 | Tool | Return 1 | Count | Filter, numeric | Sort, numeric | Group by, 20 groups | Join, small |
 |---|---:|---:|---:|---:|---:|---:|
-| Quixote | 1.01 ms | 505 ms | **1.09 s** | 179 s | **766 ms** | **807 ms** |
+| Quixote | 1.05 ms | 506 ms | **1.12 s** | 9.16 s | **775 ms** | **831 ms** |
 | DuckDB | 23.7 ms | 902 ms | 1.61 s | **7.82 s** | 1.05 s | 974 ms |
 | Polars CLI | 8.73 ms | **373 ms** | 2.24 s | 9.3 s | 1.25 s | 1.16 s |
 | qsv sqlp | 12.2 ms | 798 ms | 3.26 s | 11.5 s | 1.58 s | 1.49 s |
@@ -40,8 +40,8 @@ Median wall-clock time with default threads, at 100M rows (Return 1 reads no dat
 | qsv | 13.2 ms | 2.38 s | 3.16 s | 80.8 s | 1.54 s | 10.1 s |
 | xan | 4.33 ms | 1.61 s | 9.79 s | 160 s | 13.4 s | 55.1 s |
 | Unix pipeline (uutils) | 1.43 ms | 847 ms | – | 52.4 s | – | 44.8 s |
-| Unix pipeline (GNU) | 1.43 ms | 2.47 s | – | 216 s | – | 57.5 s |
 | mawk | **0.477 ms** | 1.64 s | 18.4 s | – | 20.3 s | 14.8 s |
+| Unix pipeline (GNU) | 1.43 ms | 2.47 s | – | 216 s | – | 57.5 s |
 | rush sql | 737 ms | 1.98 s | 30.3 s | 124 s | 2.19 s | 13.9 s |
 | xsv | 2.47 ms | 8.07 s | – | 257 s | – | 13.1 s |
 | frawk | 4.11 ms | 14.8 s | 17.8 s | – | 24 s | 16.5 s |

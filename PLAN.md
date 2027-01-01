@@ -781,6 +781,11 @@ crash reporter crash in a loop, and the rounds differed by up to 10%. Before
 stopping the desktop, mask `drkonqi-coredump-launcher.socket` (`systemctl
 --user mask --runtime --now`) and stop `app-org.kde.krdpserver.service`.
 
-Quixote sorts 100M rows in 179 s and 10M in 0.85 s. It goes to disk at a
-quarter of its memory limit, although the rows would fit
-(https://github.com/kenn-io/quixote/issues/1297).
+In that run Quixote sorted 100M rows in 179 s: it went to disk at a quarter of
+its memory limit, although the rows would fit
+(https://github.com/kenn-io/quixote/issues/1297). Upstream 0.8.0 lets a query
+use up to half. With that merged, only Quixote was timed again, on the same
+machine and under the same conditions: run 20270101T143151Z, merged into the
+main run. The image differs from the one of the other tools only in the
+quixote program. That sort takes 9.2 s now. Removing duplicates at 100M rows
+still takes 20 s, against 8.6 s for DuckDB.
