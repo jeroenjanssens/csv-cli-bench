@@ -6,8 +6,6 @@ version = "sq version"
 multithreaded = true
 interface = "SLQ"
 sql = { command = "sq --no-cache --csv sql", engine = "SQLite" }
-# The joins: see the notes below.
-known_wrong = ["t16_join_small", "t17_join_large"]
 
 [single]
 env = { GOMAXPROCS = "1" }
@@ -21,10 +19,9 @@ env = { GOMAXPROCS = "1" }
 # for sq to detect its type, so t00 pipes in a one-row JSON document.
 # No regex: SLQ has no regex operator and the SQLite underneath no REGEXP.
 # Joins need two sources, so they are added to a fresh config first. Both are
-# CSV sources with a table named `data`, and sq 0.56 then refers to a table
-# `data_2` that doesn't exist: the join fails (a bug in sq). Explicit table
-# aliases, which sq's docs say prevent the rename (`@d.data:a | join(@l.data:b,
-# .a.key == .b.key)`), fail the same way in 0.56.0: "no such column: b.label".
+# CSV sources with a table named `data`, so the tables need aliases: without
+# them, sq 0.61 says "ambiguous column name: key". (In 0.56 the joins failed
+# with aliases too.) The anti-join is a left join that keeps the rows without a match.
 
 [tasks]
 t00_one = '''sh -c 'echo "[{\"one\": 1}]" | sq --no-cache --csv .data' '''
@@ -42,12 +39,13 @@ t12_agg = "sh -c 'sq --no-cache --csv \".data | sum(.v_int):sum_v_int, avg(.v_fl
 t13_groupby_low = "sh -c 'sq --no-cache --csv \".data | group_by(.category) | .category, count:n, sum(.v_int):sum_v_int, avg(.v_float):mean_v_float\" < {{data}}'"
 t14_groupby_high = "sh -c 'sq --no-cache --csv \".data | group_by(.key) | .key, count:n, sum(.v_int):sum_v_int\" < {{data}}'"
 t15_distinct = "sh -c 'sq --no-cache --csv \".data | .name | unique\" < {{data}}'"
-t16_join_small = "sh -c 'export SQ_CONFIG=$(mktemp -d); trap \"rm -rf $SQ_CONFIG\" EXIT; sq add --handle @d {{data}} >/dev/null && sq add --handle @l {{lookup_small}} >/dev/null && sq --no-cache --csv \"@d.data | join(@l.data, .key) | .id, .key, .label\"'"
-t17_join_large = "sh -c 'export SQ_CONFIG=$(mktemp -d); trap \"rm -rf $SQ_CONFIG\" EXIT; sq add --handle @d {{data}} >/dev/null && sq add --handle @k {{keys}} >/dev/null && sq --no-cache --csv \"@d.data | join(@k.data, .key) | .id, .key, .weight\"'"
+t16_join_small = "sh -c 'export SQ_CONFIG=$(mktemp -d); trap \"rm -rf $SQ_CONFIG\" EXIT; sq add --handle @d {{data}} >/dev/null && sq add --handle @l {{lookup_small}} >/dev/null && sq --no-cache --csv \"@d.data:a | join(@l.data:b, .a.key == .b.key) | .a.id, .a.key, .b.label\"'"
+t17_join_large = "sh -c 'export SQ_CONFIG=$(mktemp -d); trap \"rm -rf $SQ_CONFIG\" EXIT; sq add --handle @d {{data}} >/dev/null && sq add --handle @k {{keys}} >/dev/null && sq --no-cache --csv \"@d.data:a | join(@k.data:b, .a.key == .b.key) | .a.id, .a.key, .b.weight\"'"
 t18_na_count = "sh -c 'sq --no-cache --csv sql \"SELECT count(*) - count(v_na) AS na_v_na, count(*) - count(s_na) AS na_s_na FROM data\" < {{data}}'"
 t19_na_filter = "sh -c 'sq --no-cache --csv \".data | where(.v_na != null)\" < {{data}}'"
 t20_na_fill = "sh -c 'sq --no-cache --csv sql \"SELECT id, key, category, v_int, v_float, coalesce(v_na, 0) AS v_na, s_na, name, email, date, flag FROM data\" < {{data}}'"
 t21_na_mean = "sh -c 'sq --no-cache --csv \".data | avg(.v_na):mean_v_na\" < {{data}}'"
+t22_anti_join = "sh -c 'export SQ_CONFIG=$(mktemp -d); trap \"rm -rf $SQ_CONFIG\" EXIT; sq add --handle @d {{data}} >/dev/null && sq add --handle @k {{keys}} >/dev/null && sq --no-cache --csv \"@d.data:a | left_join(@k.data:b, .a.key == .b.key) | where(.b.key == null) | .a.id, .a.key\"'"
 t23_case = '''sh -c "sq --no-cache --csv sql \"SELECT *, CASE WHEN v_float > 50 THEN 'big' ELSE 'small' END AS size FROM data\" < {{data}}"'''
 t24_domain = '''sh -c "sq --no-cache --csv sql \"SELECT id, substr(email, instr(email, '@') + 1) AS domain FROM data\" < {{data}}"'''
 t25_gz_count = '''sh -c 'zcat {{data_gz}} | sq --no-cache --csv ".data | count"' '''

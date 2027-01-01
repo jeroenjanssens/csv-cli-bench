@@ -58,14 +58,14 @@ Versions are the latest as of 2026-12-02 and get pinned in the image.
 |---|---|---|
 | **qsv** | 30.0.0 | xsv's most active descendant, 90+ commands, has `sqlp` (Polars SQL). |
 | **xan** | 0.61.0 | médialab's xsv successor, very active, has an expression language. |
-| **clickhouse-local** | 26.9 | Strong SQL-on-files engine. Users will ask for it. |
+| **clickhouse-local** | 26.12 | Strong SQL-on-files engine. Users will ask for it. |
 | **DataFusion CLI** | 56.1.0 | Arrow-native SQL engine, an obvious peer of Polars and DuckDB. |
 | **sqlite3** | distro/pinned | Ubiquitous. Needs a `.import` or CSV vtab, so loading counts in the time. |
 | **csvtk** | 0.39.0 | Popular Go toolkit (bioinformatics). |
 | **zsv** | 1.4.4 | C, SIMD parser, claims to be the fastest. |
 | **Nushell** | 0.117.0 | `open file.csv \| where …`, a structured-data shell. |
 | **trdsql** | 1.2.3 | SQL over CSV (Go). |
-| **sq** | 0.56.0 | SQL / jq-style over CSV. |
+| **sq** | 0.61.0 | SQL / jq-style over CSV. |
 | **sqlite-utils** | 4.2.2 | `sqlite-utils memory file.csv "…"`: Simon Willison's tool, popular; next to the SQLite CLI it shows what a Python import step costs. |
 | **GNU datamash** | pinned | Classic for aggregation and group-by on sorted input. |
 | **coreutils** (`head`, `cut`, `sort`, `join`, `grep`/`rg`) | pinned | The Unix baseline from DSatCLI: valid only on "clean" CSV. A great story point. Ubuntu 26.04 ships uutils (the Rust rewrite). |
