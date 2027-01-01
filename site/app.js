@@ -282,6 +282,20 @@ const unsupportedTasks = (tool) => dataTasks.map((k) => k.id).filter((k) => {
   return !pending(tool, k, c) && (!c || c.status === "unsupported");
 });
 const failedCells = (tool) => dataTasks.map((k) => cell(tool, k.id)).filter((c) => c && c.status !== "ok" && c.status !== "unsupported");
+// How much of a cell's time is startup: the time the tool takes to return the value 1. An
+// estimate, since a tool can do more (or less) before it starts on a file, so no exact share near 100%.
+function startupText(c) {
+  if (state.metric === "rss" || c.task === "t00_one") return null;
+  if (toolsById.get(c.tool).kind === "Unix tools") return null;  // pipelines of other programs than the one that returns 1
+  const s = value(cell(c.tool, "t00_one", c.size, c.mode)), v = value(c);
+  if (!s || !v) return null;
+  // Some tools use another (sub)command for the value 1 than for this task, such as csvkit's csvsql
+  // against csvcut. If the task on the smallest file is clearly faster, that isn't this command's startup.
+  if (value(cell(c.tool, c.task, sizes[0], c.mode)) < 0.85 * s) return null;
+  const fmt = METRICS[state.metric].fmt, share = s / v;
+  if (share >= 0.9) return `Almost all startup (returning the value 1 takes ${fmt(s)})`;
+  return `Of which startup: about ${fmt(s)} (${share < 0.01 ? "less than 1" : Math.round(100 * share)}%)`;
+}
 function cellTip(c) {
   const t = toolsById.get(c.tool), k = tasksById.get(c.task);
   const nodes = [h("div", {class: "k"}, `${t.label} · ${k.short} · ${fmtRows(c.size)} rows`)];
@@ -289,6 +303,8 @@ function cellTip(c) {
     const m = METRICS[state.metric];
     nodes.push(h("div", {class: "v"}, m.fmt(value(c)), " ", h("span", {class: "k"}, `${fmtRatio(ratio(c))}× ${lowestOf()}`)));
     if (m.ci) nodes.push(h("div", {class: "k"}, `95% CI ${fmtTime(c.ci_lo)} – ${fmtTime(c.ci_hi)}${c.ci_exact ? "" : " (range: too few runs)"} · ${plural(c.n, "run")}`));
+    const st = startupText(c);
+    if (st) nodes.push(h("div", {class: "k"}, st));
     if (c.in_file_order === false) nodes.push(h("div", {class: "k"}, "Rows not in file order (allowed for this task)"));
   } else {
     nodes.push(h("div", {class: "v"}, c.status), h("div", {}, `${whyFailed(c)}.`), c.detail ? h("div", {class: "k"}, c.detail.slice(0, 300)) : null);
