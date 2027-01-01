@@ -15,9 +15,13 @@ See [PLAN.md](PLAN.md) for the design and the methodology.
 > page follows the results.
 
 **Not a neutral party:** Jeroen Janssens, the author of this benchmark, also
-works on Quixote, one of the tools in it. It is built from a branch of
-[their fork](https://github.com/jeroenjanssens/quixote/pull/1), because no
-release of Quixote has the command-line program yet. Every tool gets the same
+works on one of the tools in it. The Quixote here is
+[the author's fork](https://github.com/jeroenjanssens/quixote/tree/feature/csv-cli)
+of [Quixote](https://github.com/kenn-io/quixote), a query engine. The engine,
+with its joins, groupings and sorts, is from the original project. The fork
+[adds](https://github.com/jeroenjanssens/quixote/pull/1) a CSV reader (also for
+gzip and pipes), a CSV writer, the `quixote` command-line program and `SELECT *
+RENAME`. None of that is in a release of Quixote yet. Every tool gets the same
 checks, limits and timing, and every command is listed, so you can check them.
 
 <picture>

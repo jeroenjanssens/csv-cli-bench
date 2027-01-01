@@ -1017,8 +1017,11 @@ function viewAbout() {
       h("p", {}, "The raw data behind this page: ", h("a", {href: D.entry.file}, D.entry.file), ", and every run in ",
         m.run_in_repo ? h("a", {href: `${m.repo}/tree/main/${m.run}`}, m.run) : `${m.run} (in the repository once the run is complete)`, ".")),
     h("div", {class: "card"}, h("h2", {}, "Caveats"), h("ul", {},
-      h("li", {}, "The author of this benchmark also works on Quixote, one of the tools. It is built from a branch of ",
-        h("a", {href: "https://github.com/jeroenjanssens/quixote/pull/1"}, "the author's own fork"), ", because no release has its command-line program yet."),
+      h("li", {}, "The author of this benchmark also works on one of the tools. The Quixote here is ",
+        h("a", {href: "https://github.com/jeroenjanssens/quixote/tree/feature/csv-cli"}, "the author's fork"), " of ",
+        h("a", {href: "https://github.com/kenn-io/quixote"}, "Quixote"), ", a query engine. The engine, with its joins, groupings and sorts, is from the original project. The fork ",
+        h("a", {href: "https://github.com/jeroenjanssens/quixote/pull/1"}, "adds"), " a CSV reader (also for gzip and pipes), a CSV writer, the ",
+        h("code", {}, "quixote"), " command-line program and ", h("code", {}, "SELECT * RENAME"), ". None of that is in a release of Quixote yet."),
       INDEX.runs.length > 1 ? h("li", {}, "Each machine is its own run, with its own tools and settings: compare tools on one machine, not one machine against another.") : null,
       hybridNote() ? h("li", {}, hybridNote().text, " ", h("a", {href: link("about", "faq")}, "More in the questions.")) : null,
       /WSL/.test(D.machine.os?.virtualization || "") ? h("li", {}, `${shortCpu(D.machine.cpu?.host_model || D.machine.cpu?.model)} under WSL2: Windows decides which physical core runs each of Linux's CPUs, so pinning to one CPU doesn't pin to one core. That adds variance, most of all on a CPU with P- and E-cores.`)

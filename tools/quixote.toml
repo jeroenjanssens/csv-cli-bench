@@ -1,12 +1,20 @@
 name = "quixote"
 display = "Quixote"
-url = "https://github.com/kenn-io/quixote"
+url = "https://github.com/jeroenjanssens/quixote/tree/feature/csv-cli"
 version = "quixote --version"
 multithreaded = true
 interface = "SQL (Quixote)"
 
 [single]
 env = { QUIXOTE_THREADS = "1" }
+
+# This is a fork of Quixote, by the author of this benchmark. Quixote itself
+# (github.com/kenn-io/quixote) is a query engine for C++, Python, SQL and ADBC.
+# The engine, with its joins, groupings and sorts, is from that project.
+#
+# The fork adds what this benchmark needs: a reader for CSV files, also
+# gzipped or from a pipe, a writer for CSV, the command-line program
+# `quixote`, and `SELECT * RENAME`. None of it is in a release of Quixote yet.
 
 [tasks]
 t00_one = '''quixote -c "SELECT 1 AS one"'''
