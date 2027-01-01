@@ -7,22 +7,12 @@ See [PLAN.md](PLAN.md) for the design and the methodology.
 
 ## Results
 
-> 35 tools, 32 tasks, 100 to 100M rows, on an Intel Core i9-14900K
+> 34 tools, 32 tasks, 100 to 100M rows, on an Intel Core i9-14900K
 > (Ubuntu 26.04.1, bare metal, rootless Podman). 3 rounds per size, except
 > at 100M rows for all but Polars CLI, DataFusion CLI, qsv sqlp, zsv, xan
 > and DuckDB: 1 round there, as 3 would have taken about 270 hours. The
 > [Conclusions](https://csv-cli-bench.jeroenjanssens.com/#/conclusions)
 > page follows the results.
-
-**Not a neutral party:** Jeroen Janssens, the author of this benchmark, also
-works on one of the tools in it. The Quixote here is
-[the author's fork](https://github.com/jeroenjanssens/quixote/tree/feature/csv-cli)
-of [Quixote](https://github.com/kenn-io/quixote), a query engine. The engine,
-with its joins, groupings and sorts, is from the original project. The fork
-[adds](https://github.com/jeroenjanssens/quixote/pull/1) a CSV reader (also for
-gzip and pipes), a CSV writer, the `quixote` command-line program and `SELECT *
-RENAME`. None of that is in a release of Quixote yet. Every tool gets the same
-checks, limits and timing, and every command is listed, so you can check them.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="report/figures/relative-dark.png">
@@ -34,7 +24,6 @@ Median wall-clock time with default threads, at 100M rows (Return 1 reads no dat
 
 | Tool | Return 1 | Count | Filter, numeric | Sort, numeric | Group by, 20 groups | Join, small |
 |---|---:|---:|---:|---:|---:|---:|
-| Quixote | 1.05 ms | 506 ms | **1.12 s** | 9.16 s | **775 ms** | **831 ms** |
 | DuckDB | 23.7 ms | 902 ms | 1.61 s | **7.82 s** | 1.05 s | 974 ms |
 | Polars CLI | 8.73 ms | **373 ms** | 2.24 s | 9.3 s | 1.25 s | 1.16 s |
 | qsv sqlp | 12.2 ms | 798 ms | 3.26 s | 11.5 s | 1.58 s | 1.49 s |

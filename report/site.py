@@ -117,6 +117,23 @@ def interface_of(spec: dict, command: str | None) -> str | None:
     return spec.get("interface")
 
 
+def shown_merges(merged: list[dict], hidden: set[str]) -> list[dict]:
+    """The reruns merged into a run, without the hidden tools (and without reruns of only those)."""
+    out = []
+    for m in merged:
+        if m.get("tools") and set(m["tools"]) <= hidden:
+            continue
+        m = {**m}
+        if m.get("tools"):
+            m["tools"] = [t for t in m["tools"] if t not in hidden]
+        if (m.get("args") or {}).get("tools"):
+            m["args"] = {**m["args"], "tools": [t for t in m["args"]["tools"] if t not in hidden]}
+        if m.get("versions"):
+            m["versions"] = {t: v for t, v in m["versions"].items() if t not in hidden}
+        out.append(m)
+    return out
+
+
 def tool_notes(path: Path) -> str:
     """The comments at the top of a tool definition (before [tasks]): its caveats."""
     lines = []
@@ -205,7 +222,7 @@ def build(run: Path) -> dict:
             "memory_limit": env.get("cgroup_memory_max"), "kernel": env.get("kernel"),
             "platform": env.get("platform"), "image": env.get("image"), "git": env.get("git"),
             "hyperfine": env.get("hyperfine"), "rounds": args.get("rounds"), "timeout": args.get("timeout"),
-            "seed": args.get("seed"), "pinned_cpu": args.get("cpu"), "merged": env.get("merged", []),
+            "seed": args.get("seed"), "pinned_cpu": args.get("cpu"), "merged": shown_merges(env.get("merged", []), hidden),
             # A run still in progress has fewer sizes than it planned.
             "sizes_planned": sorted(args.get("sizes") or []),
             # The timing schedule (bench/run.py), for the About page.
