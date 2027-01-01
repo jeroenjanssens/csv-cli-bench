@@ -27,7 +27,7 @@ TOOL_LABEL = {
     "miller": "Miller", "xsv": "xsv",
     "gawk": "GNU Awk", "mawk": "mawk", "bwk-awk": "One True AWK", "goawk": "GoAWK",
     "rush-run-dplyr": "rush run dplyr", "coreutils": "Unix pipeline (uutils)",
-    "qsv": "qsv", "xan": "xan", "clickhouse": "clickhouse-local", "datafusion": "DataFusion CLI",
+    "qsv": "qsv", "xan": "xan", "clickhouse": "clickhouse-local", "datafusion": "DataFusion CLI", "quixote": "Quixote",
     "sqlite3": "SQLite CLI", "zsv": "zsv", "csvtk": "csvtk", "nushell": "Nushell", "trdsql": "trdsql",
     "q": "q", "csvq": "csvq", "frawk": "frawk", "datamash": "GNU datamash",
     "sq": "sq", "visidata": "VisiData", "gnu-coreutils": "Unix pipeline (GNU)", "sqlite-utils": "sqlite-utils",

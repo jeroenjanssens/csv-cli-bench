@@ -766,3 +766,21 @@ and frequency table in the AWKs without sort; and most of them in xsv,
 datamash and zsv's own commands. frawk's rename is wrong (sub() on $0 is
 ignored, like field assignments).
 
+
+**Quixote, and DuckDB and DataFusion again (2027-01-01):** after the review in
+REVIEW-sql-engines.md, DuckDB writes with `COPY` and DataFusion is built with
+its project's release settings (and is 56.1.0 now), so both were timed again
+next to the new tool, on the same machine and under the same conditions: run
+20261231T223712Z, merged into the main run. Its commands slower than 10 s got
+more timed runs than those of the other tools at 10M and 100M rows (`--slow 60`
+instead of 10). The other tools keep their times from before, with the image
+of then; env.json has the image of every merge.
+
+An earlier run (20261231T102732Z) is not used. Stopping the desktop made KDE's
+crash reporter crash in a loop, and the rounds differed by up to 10%. Before
+stopping the desktop, mask `drkonqi-coredump-launcher.socket` (`systemctl
+--user mask --runtime --now`) and stop `app-org.kde.krdpserver.service`.
+
+Quixote sorts 100M rows in 179 s and 10M in 0.85 s. It goes to disk at a
+quarter of its memory limit, although the rows would fit
+(https://github.com/kenn-io/quixote/issues/1297).

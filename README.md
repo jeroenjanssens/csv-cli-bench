@@ -7,7 +7,7 @@ See [PLAN.md](PLAN.md) for the design and the methodology.
 
 ## Results
 
-> 34 tools, 32 tasks, 100 to 100M rows, on an Intel Core i9-14900K
+> 35 tools, 32 tasks, 100 to 100M rows, on an Intel Core i9-14900K
 > (Ubuntu 26.04.1, bare metal, rootless Podman). 3 rounds per size, except
 > at 100M rows for all but Polars CLI, DataFusion CLI, qsv sqlp, zsv, xan
 > and DuckDB: 1 round there, as 3 would have taken about 270 hours. The
@@ -24,17 +24,18 @@ Median wall-clock time with default threads, at 100M rows (Return 1 reads no dat
 
 | Tool | Return 1 | Count | Filter, numeric | Sort, numeric | Group by, 20 groups | Join, small |
 |---|---:|---:|---:|---:|---:|---:|
-| Polars CLI | 8.73 ms | **373 ms** | **2.24 s** | 9.3 s | 1.25 s | 1.16 s |
+| Quixote | 1.01 ms | 505 ms | **1.09 s** | 179 s | **766 ms** | **807 ms** |
+| DuckDB | 23.7 ms | 902 ms | 1.61 s | **7.82 s** | 1.05 s | 974 ms |
+| Polars CLI | 8.73 ms | **373 ms** | 2.24 s | 9.3 s | 1.25 s | 1.16 s |
 | qsv sqlp | 12.2 ms | 798 ms | 3.26 s | 11.5 s | 1.58 s | 1.49 s |
-| clickhouse-local | 35.2 ms | 1.7 s | 3.44 s | **8.44 s** | 2.39 s | 2.4 s |
-| DataFusion CLI | 6.92 ms | 643 ms | 2.8 s | 34.5 s | **832 ms** | 1.89 s |
-| qsv | 13.2 ms | 2.38 s | 3.16 s | 80.8 s | 1.54 s | 10.1 s |
-| DuckDB | 23.1 ms | 896 ms | 4.42 s | 61.1 s | 1.05 s | **989 ms** |
+| clickhouse-local | 35.2 ms | 1.7 s | 3.44 s | 8.44 s | 2.39 s | 2.4 s |
+| DataFusion CLI | 5.87 ms | 639 ms | 2.69 s | 35.7 s | 843 ms | 1.91 s |
 | zsv | 0.577 ms | 5.86 s | – | – | – | – |
+| qsv | 13.2 ms | 2.38 s | 3.16 s | 80.8 s | 1.54 s | 10.1 s |
 | xan | 4.33 ms | 1.61 s | 9.79 s | 160 s | 13.4 s | 55.1 s |
 | Unix pipeline (uutils) | 1.43 ms | 847 ms | – | 52.4 s | – | 44.8 s |
-| mawk | **0.477 ms** | 1.64 s | 18.4 s | – | 20.3 s | 14.8 s |
 | Unix pipeline (GNU) | 1.43 ms | 2.47 s | – | 216 s | – | 57.5 s |
+| mawk | **0.477 ms** | 1.64 s | 18.4 s | – | 20.3 s | 14.8 s |
 | rush sql | 737 ms | 1.98 s | 30.3 s | 124 s | 2.19 s | 13.9 s |
 | xsv | 2.47 ms | 8.07 s | – | 257 s | – | 13.1 s |
 | frawk | 4.11 ms | 14.8 s | 17.8 s | – | 24 s | 16.5 s |
@@ -100,8 +101,8 @@ just all            # everything, up to 100M rows
 ```
 
 The image is published at `ghcr.io/jeroenjanssens/csv-cli-bench`, and
-`docker/image.ref` pins the exact one (by digest) that the published results
-used: `just pull` gets it. `just build` makes it from `docker/Dockerfile`
+`docker/image.ref` pins the exact one (by digest) that the latest published
+results used (env.json has the image of every earlier part): `just pull` gets it. `just build` makes it from `docker/Dockerfile`
 instead. Everything in it is pinned by version, date or checksum, but a
 rebuild is not byte for byte the same image; every run records the ID of the
 image it used.
