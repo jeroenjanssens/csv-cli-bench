@@ -26,6 +26,11 @@ function h(tag, attrs = {}, ...children) {
   return el;
 }
 
+// Shows these parts as the page. replaceChildren itself would write a part that is left out as the text "null".
+function show(...parts) {
+  view.replaceChildren(...parts.flat(Infinity).filter((p) => p !== null && p !== undefined && p !== false));
+}
+
 // ---- formatting ---------------------------------------------------------------
 // Three significant digits in the largest unit that keeps the number under 1000 (no "1.00e+3 ms").
 function fmtUnits(v, units) {
@@ -500,7 +505,7 @@ function viewOverview() {
   const x = $("#filters .chips")?.scrollLeft || 0;  // on a phone the row scrolls sideways
   $("#filters").replaceChildren(chips);
   chips.scrollLeft = x;
-  view.replaceChildren(
+  show(
     h("h1", {}, "Command-line tools for CSV, benchmarked"),
     h("p", {class: "lede"}, `${D.tools.length} tools, ${dataTasks.length + 1} tasks, from ${fmtRows(sizes[0])} to ${fmtRows(sizes.at(-1))} rows. `,
       `Every answer is validated before it is timed. Showing ${m.term} at ${fmtRows(state.size)} rows, `,
@@ -666,7 +671,7 @@ function viewTask() {
           here ? null : h("span", {class: "muted"}, ` (${NOT_YET} at ${fmtRows(size)} rows)`)] : h("span", {class: "muted"}, "not supported")));
     })));
 
-  view.replaceChildren(taskPicker(id), spec,
+  show(taskPicker(id), spec,
     h("div", {class: "card"},
       h("h2", {}, `${ok.length} of ${D.tools.length} tools, at ${fmtRows(size)} rows`),
       notYet.length ? h("p", {class: "pending-note"}, `${NOT_YET[0].toUpperCase()}${NOT_YET.slice(1)} at ${fmtRows(size)} rows (run in progress): `,
@@ -760,7 +765,7 @@ function viewTool() {
     }
   }
 
-  view.replaceChildren(toolPicker(id), header,
+  show(toolPicker(id), header,
     h("div", {class: "card"}, h("h2", {}, `${m.label}, per task and size`),
       h("p", {class: "muted"}, "Medians of all timed runs; hover for the confidence interval and number of runs. The selected size is in bold."),
       table),
@@ -808,7 +813,7 @@ function viewCorrectness() {
         return td;
       })))));
 
-  view.replaceChildren(
+  show(
     h("h1", {}, "Correctness"),
     h("p", {class: "lede"}, "Before anything is timed, every command runs once and its output is compared, value by value, ",
       "with a reference answer computed in DuckDB and cross-checked with an independent Polars implementation. ",
@@ -992,7 +997,7 @@ function viewAbout() {
     ["Timer", m.hyperfine], ["Rounds", m.rounds], ["Timeout per run", `${m.timeout} s`], ["Shuffle seed", m.seed],
     ["Messy-CSV check", m.messy_run],
   ];
-  view.replaceChildren(
+  show(
     h("h1", {}, "How this was measured"),
     h("div", {class: "grid2"},
       h("div", {class: "card"}, h("h2", {}, "Setup"), h("dl", {class: "meta"}, rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v ?? "")]))),
@@ -1254,7 +1259,7 @@ function viewConclusions() {
       h("li", {}, "Idiomatic commands as written here. A tool's author may know a faster way; contributions are welcome."),
       h("li", {}, "Default settings. Tuning (more memory, other thread counts, indexes, a database file instead of CSV) is left out on purpose."))));
 
-  view.replaceChildren(h("h1", {}, "Conclusions"),
+  show(h("h1", {}, "Conclusions"),
     h("p", {class: "lede"}, `Computed from the results of this machine; the selected rows, threads and metric don't apply here. `,
       `Every statement links to the tool or task it is based on.`), ...out);
 }
@@ -1290,4 +1295,4 @@ function toFaq() {
   const el = $(`#${state.arg}`), bar = $(".scenario");
   if (el) scrollTo(0, el.getBoundingClientRect().top + scrollY - bar.getBoundingClientRect().bottom - 12);
 }
-main().catch((e) => { view.replaceChildren(h("p", {}, `Could not load the results: ${e.message}`)); console.error(e); });
+main().catch((e) => { show(h("p", {}, `Could not load the results: ${e.message}`)); console.error(e); });
