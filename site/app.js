@@ -416,6 +416,13 @@ function stickyScenario() {
 }
 
 // ---- scenario bar ----------------------------------------------------------------------
+// The filters that make no difference on the page in view: greyed out. They keep their value for the other pages.
+function unusedFilters() {
+  if (state.view === "conclusions" || state.view === "about") return ["size", "mode", "metric"];
+  if (state.view === "correctness") return ["metric"];
+  return state.view === "task" && state.arg === "t00_one" ? ["size"] : [];  // Return 1 reads no data
+}
+
 function renderScenario() {
   const msel = $("#machine"), sel = $("#size");
   if (!msel.options.length) {
@@ -439,6 +446,12 @@ function renderScenario() {
   }
   msel.value = state.machine;
   sel.value = state.size;
+  const unused = unusedFilters();
+  for (const id of ["size", "mode", "metric"]) {
+    const el = $(`#${id}`), off = unused.includes(id);
+    el.disabled = off;
+    (el.closest("label") ?? el).title = off ? "Makes no difference on this page" : "";
+  }
   document.querySelector(`input[name=mode][value=${state.mode}]`).checked = true;
   document.querySelector(`input[name=metric][value=${state.metric}]`).checked = true;
   $("#download").href = D.entry.file;
@@ -888,12 +901,11 @@ function viewTool() {
 
 function viewCorrectness() {
   // Validation at the selected size.
-  const tools = ranked(D.tools);
-  const counts = tools.map((t) => {
+  const counts = D.tools.map((t) => {
     const cs = dataTasks.map((k) => cell(t.id, k.id)).filter(Boolean);
     const n = (s) => cs.filter((c) => c.status === s).length;
     return {t, ok: n("ok"), wrong: n("wrong"), error: n("error") + n("timeout") + n("oom"), skipped: n("skipped"), na: dataTasks.length - cs.filter((c) => c.status !== "unsupported").length};
-  });
+  }).sort((a, b) => b.ok - a.ok || a.na - b.na || d3.ascending(a.t.label.toLowerCase(), b.t.label.toLowerCase()));
   const zero = () => h("span", {class: "zero"}, "0");
   const valTable = h("table", {class: "data narrow"},
     h("thead", {}, h("tr", {}, ["Tool", "Correct", "Wrong", "Error / timeout", "Skipped", "Not supported"].map((s, i) => h("th", {class: i ? "num" : ""}, s)))),
@@ -1374,7 +1386,7 @@ function viewConclusions() {
       h("li", {}, "Default settings. Tuning (more memory, other thread counts, indexes, a database file instead of CSV) is left out on purpose."))));
 
   show(h("h1", {}, "Conclusions"),
-    h("p", {class: "lede"}, `Computed from the results of this machine; the selected rows, threads and metric don't apply here. `,
+    h("p", {class: "lede"}, `Computed from the results of this machine, with wall time and default threads unless a section says otherwise. `,
       `Every statement links to the tool or task it is based on.`), ...out);
 }
 

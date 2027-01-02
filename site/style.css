@@ -85,6 +85,10 @@ select { font: normal 1em var(--serif); padding: 0 .1rem; border: 0; border-bott
 .seg label:hover, .chips button:hover { color: var(--text); }
 .seg label:has(input:checked), .chips button[aria-pressed="true"] { color: var(--text); border-bottom-color: currentColor; }
 .seg label:has(input:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
+/* A filter that makes no difference on this page. */
+.scenario > label:has(:disabled), .scenario select:disabled, .seg:disabled :is(legend, label), .seg:disabled label:hover { color: var(--faint); cursor: default; }
+.scenario select:disabled { opacity: 1; border-bottom-color: var(--rule); }
+.seg:disabled label:has(input:checked) { color: var(--faint); border-bottom-color: var(--rule); }
 .seg.values { margin: 0 0 .5rem; }
 
 .chips { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .9rem; margin: 0; }
