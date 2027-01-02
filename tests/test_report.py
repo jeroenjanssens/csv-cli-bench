@@ -70,6 +70,8 @@ def test_correctness_text_counts_every_pair_once():
              cell("b", "t", 100, "wrong"), cell("b", "t", 1000, "wrong"), cell("c", "t", 100, "ok"), cell("c", "u", 100, "unsupported")]
     messy = [{"tool": t, "quirk": "bom", "status": s} for t, s in (("a", "ok"), ("b", "wrong"))]
     text = text_of({"cells": cells, "messy": messy})
+    cells.append(cell("a", "t00_one", 100, "ok"))  # startup is not counted as a task
+    text = text_of({"cells": cells, "messy": messy})
     assert text.startswith("Of 3 combinations of a tool and a task, 1 give the right answer at every size.")
     assert "memory (1), all of them at 1M rows or more." in text and "time" not in text
     assert "Only one gives a wrong answer: b (t)." in text and "the command itself" not in text

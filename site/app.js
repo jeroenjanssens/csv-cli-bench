@@ -661,7 +661,7 @@ function viewOverview() {
       h("span", {title: "Date of the latest measurements"}, D.text.date)),
     h("p", {class: "lede"}, richText(D.text.summary), ` Currently showing ${m.term} at ${fmtRows(state.size)} rows, `,
       state.mode === "multi" ? "default threads. " : "one thread. ",
-      `Use the filters above to choose another ${INDEX.runs.length > 1 ? "machine, " : ""}number of rows, thread setting or metric, or to show only some of the tools.`)),
+      `Use the filters above to change ${INDEX.runs.length > 1 ? "machine, " : ""}rows, threads or metric, or show only some tools.`)),
     h("div", {class: "card"},
       h("h2", {}, "Ranking"),
       h("div", {class: "notes3"},
@@ -1259,7 +1259,7 @@ function viewConclusions() {
   const m = D.meta, planned = m.sizes_planned || [], pendingSizes = planned.filter((z) => !sizes.includes(z));
   const pendL = pendingAt(L);
   out.push(card("What this covers",
-    p(`${D.tools.length} tools, ${dataTasks.length} tasks on data plus one that measures startup, at ${listText(sizes.map(fmtRows))} rows, `,
+    p(`${D.tools.length} tools, ${dataTasks.length} tasks and the startup time, at ${listText(sizes.map(fmtRows))} rows, `,
       `on ${machineSummary(D.machine)}. Every cell was validated before it was timed, then timed in ${plural(m.rounds, "round")}. `,
       `Unless a section says otherwise, the numbers are medians of wall time with each tool's default threads.`),
     pendingSizes.length || pendL ? p(h("strong", {}, "The run is still in progress. "),

@@ -36,7 +36,7 @@ import polars as pl
 from report.data import RENAMED, ROOT, hidden_tools, latest_run, load_machine, load_messy, messy_for, renamed, run_in_repo
 from bench.run import load_tool
 from report.style import TOOL_LABEL, TOOL_ORDER
-from report.text import texts
+from report.text import tasks_of, texts
 
 SITE = ROOT / "site"
 RUNS_FILE = ROOT / "report" / "site-runs.txt"
@@ -301,7 +301,7 @@ def index_html() -> str:
     html = (SITE / "index.html").read_text()
     data = default_run()
     html = re.sub(r"\d+ command-line tools", f"{len(data['tools'])} command-line tools", html)
-    html = re.sub(r"\d+ tasks", f"{len({c['task'] for c in data['cells']})} tasks", html)
+    html = re.sub(r"\d+ tasks", f"{len(tasks_of(data))} tasks", html)
     for name in ("style.css", "app.js"):
         digest = hashlib.sha256((SITE / name).read_bytes()).hexdigest()[:10]
         html = re.sub(rf'"{re.escape(name)}(\?v=[0-9a-f]+)?"', f'"{name}?v={digest}"', html)

@@ -76,17 +76,24 @@ def sizes_of(data: dict) -> list[int]:
     return sorted({c["size"] for c in data["cells"] if c["task"] != "t00_one"})
 
 
+def tasks_of(data: dict) -> set[str]:
+    """The tasks that read data. Return 1 doesn't: it measures the startup time, which the site counts apart."""
+    return {c["task"] for c in data["cells"]} - {"t00_one"}
+
+
 def summary(data: dict) -> list:
-    sizes, tasks = sizes_of(data), {c["task"] for c in data["cells"]}
-    return [f"{len(data['tools'])} tools, {len(tasks)} tasks, from {fmt_rows(sizes[0])} to {fmt_rows(sizes[-1])} rows. "
+    sizes = sizes_of(data)
+    return [f"{len(data['tools'])} tools, {len(tasks_of(data))} tasks, from {fmt_rows(sizes[0])} to {fmt_rows(sizes[-1])} rows, "
+            "plus every tool's startup time. "
             "Every answer is validated before it is timed."]
 
 
 def correctness(data: dict) -> dict:
     """How often a command gives a wrong answer, and what happens in the other failures."""
-    pairs = {(c["tool"], c["task"]) for c in data["cells"] if c["status"] != "unsupported"}
+    cells = [c for c in data["cells"] if c["task"] in tasks_of(data)]
+    pairs = {(c["tool"], c["task"]) for c in cells if c["status"] != "unsupported"}
     first = {}  # per tool and task: the failure at the smallest size
-    for c in sorted(data["cells"], key=lambda c: c["size"]):
+    for c in sorted(cells, key=lambda c: c["size"]):
         if c["status"] in BAD:
             first.setdefault((c["tool"], c["task"]), c)
     by = defaultdict(list)

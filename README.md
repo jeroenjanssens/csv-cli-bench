@@ -4,7 +4,7 @@ A reproducible benchmark of command-line tools that work on CSV files,
 by [Jeroen Janssens](https://jeroenjanssens.com).
 
 <!-- summary:start -->
-34 tools, 32 tasks, from 100 to 100M rows. Every answer is validated before it is timed.
+34 tools, 31 tasks, from 100 to 100M rows, plus every tool's startup time. Every answer is validated before it is timed.
 Measured on an Intel Core i9-14900K, Ubuntu 26.04.1 LTS, last updated on 31 December 2026.
 <!-- summary:end -->
 
