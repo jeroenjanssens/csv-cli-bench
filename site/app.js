@@ -26,6 +26,14 @@ function h(tag, attrs = {}, ...children) {
   return el;
 }
 
+// The same for SVG.
+function svg(tag, attrs = {}, ...children) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) if (v !== undefined && v !== null && v !== false) el.setAttribute(k, v);
+  el.append(...children.filter((c) => c !== null && c !== undefined).map((c) => c instanceof Node ? c : document.createTextNode(String(c))));
+  return el;
+}
+
 // Shows these parts as the page. replaceChildren itself would write a part that is left out as the text "null".
 function show(...parts) {
   view.replaceChildren(...parts.flat(Infinity).filter((p) => p !== null && p !== undefined && p !== false));
@@ -52,14 +60,23 @@ function fmtBytes(b) {
 }
 const fmtRows = (n) => n >= 1e6 ? `${n / 1e6}M` : n >= 1e3 ? `${n / 1e3}K` : `${n}`;
 const fmtRatio = (r) => r < 10 ? r.toFixed(1) : r < 1000 ? r.toFixed(0) : d3.format(".2s")(r).replace("k", "K");
-// Ticks for a log axis: 1-2-5 when it spans little, fewer as it widens.
-function logTicks(lo, hi) {
-  const span = hi / lo, steps = span < 30 ? [1, 2, 5] : span < 1000 ? [1, 3] : [1];
-  const out = [];
-  for (let e = Math.floor(Math.log10(lo)) - 1; e <= Math.ceil(Math.log10(hi)) + 1; e++)
-    for (const b of steps) { const v = b * 10 ** e; if (v >= lo / 1.2 && v <= hi * 1.2) out.push(v); }
-  return out;
+const narrow = () => matchMedia("(max-width: 720px)").matches;
+// Ticks for a log axis, fewer as it spans more: 1-2-5 or 1-3-10 (of seconds, then of minutes), and powers of two for memory.
+function logTicks(lo, hi, metric = state.metric) {
+  const span = hi / lo * (narrow() ? 30 : 1), out = [];
+  const within = (vs) => { const inside = vs.filter((v) => v >= lo && v <= hi); return inside.length > 1 ? inside : vs.filter((v) => v >= lo / 1.2 && v <= hi * 1.2); };
+  if (metric === "rss") {
+    const f = span < 30 ? 2 : span < 1000 ? 4 : 16;
+    for (let v = 1024; v <= hi * 1.2; v *= f) out.push(v);
+    return within(out);
+  }
+  const steps = span < 30 ? [1, 2, 5] : span < 1000 ? [1, 3] : [1];
+  for (let e = -7; e <= 1; e++) for (const b of steps) out.push(b * 10 ** e);
+  for (const e of [1, 10]) for (const b of steps) out.push(60 * b * e);
+  return within(out.filter((v) => v < 60 || v % 60 === 0));
 }
+// "10 s" rather than "10.0 s".
+const fmtTick = (fmt) => (v) => fmt(v).replace(/\.0+(?= )/, "");
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 const METRICS = {
@@ -176,17 +193,15 @@ const shownTools = () => D.tools.filter((t) => (!state.kinds || state.kinds.has(
 
 // ---- color ---------------------------------------------------------------------------
 function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+const rampStops = () => css("--ramp").split(",").map((s) => s.trim());
 function heatColor(r, hi) {
-  const ramp = css("--ramp").split(",").map((s) => s.trim());
-  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-  const stops = dark ? [...ramp].reverse().slice(1) : ramp;
-  const t = Math.min(1, Math.log(r) / Math.log(hi));
-  return d3.piecewise(d3.interpolateRgb, stops)(Math.max(0, t));
+  return d3.piecewise(d3.interpolateRgb, rampStops())(Math.max(0, Math.min(1, Math.log(r) / Math.log(hi))));
 }
+// Dark or light text, whichever stands out more against the cell.
 function inkOn(bg) {
-  const c = d3.color(bg);
-  const l = (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255;
-  return l < 0.55 ? "#ffffff" : "#0b0b0b";
+  const lum = (x) => { const c = d3.rgb(x), f = (v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+  const l = lum(bg), contrast = (x) => (Math.max(l, lum(x)) + 0.05) / (Math.min(l, lum(x)) + 0.05);
+  return contrast("#fbf7ec") > contrast("#1f1b16") ? "#fbf7ec" : "#1f1b16";
 }
 
 // ---- interface: how a cell talks to its tool ------------------------------------------------
@@ -435,6 +450,73 @@ function renderScenario() {
   });
 }
 
+// ---- graphics --------------------------------------------------------------------------------
+// The ranking's distributions, all on one log scale from 1x to 1,000x: a thin line per task, a dot for the geometric mean.
+const STRIP = {w: 215, h: 18, max: 1000};
+const stripX = (r) => 5 + (STRIP.w - 17) * Math.log(Math.min(r, STRIP.max)) / Math.log(STRIP.max);
+const stripGuides = (y1, y2) => [1, 10, 100, 1000].map((v) => svg("line", {class: "guide", x1: stripX(v), x2: stripX(v), y1, y2}));
+function stripAxis() {
+  return svg("svg", {class: "strip", width: STRIP.w, height: 20, "aria-hidden": "true"}, ...stripGuides(16, 20),
+    ...[1, 10, 100, 1000].map((v) => svg("text", {x: stripX(v), y: 12, "text-anchor": "middle"}, `${v === 1000 ? "1K" : v}×`)));
+}
+function strip(tool, mean) {
+  const marks = dataTasks.map((k) => cell(tool, k.id)).map((c) => ({c, r: ratio(c)})).filter((d) => d.r)
+    .map((d) => ({...d, x: stripX(d.r) + (d.r > STRIP.max ? 9 : 0)}));
+  for (const d of marks) d.el = d.r > STRIP.max
+    ? svg("path", {class: "task over", d: `M${d.x - 2},${STRIP.h / 2 - 3.5}l5,3.5l-5,3.5z`})
+    : svg("line", {class: "task", x1: d.x, x2: d.x, y1: 3.5, y2: STRIP.h - 3.5});
+  const el = svg("svg", {class: "strip", width: STRIP.w, height: STRIP.h, role: "img",
+    "aria-label": `${fmtRatio(mean)} times the lowest on average; per task from ${fmtRatio(d3.min(marks, (d) => d.r))} to ${fmtRatio(d3.max(marks, (d) => d.r))} times`},
+    svg("rect", {width: STRIP.w, height: STRIP.h, fill: "transparent"}), ...stripGuides(-6, STRIP.h + 12),
+    ...marks.map((d) => d.el), svg("circle", {class: "mean", cx: stripX(mean), cy: STRIP.h / 2, r: 4.5}));
+  const near = (e) => { const x = e.clientX - el.getBoundingClientRect().left; return d3.least(marks, (d) => Math.abs(d.x - x)); };
+  const clear = () => marks.forEach((d) => d.el.classList.remove("on"));
+  el.addEventListener("mousemove", (e) => { const d = near(e); clear(); d.el.classList.add("on"); showTip(e, cellTip(d.c)); });
+  el.addEventListener("mouseleave", () => { clear(); hideTip(); });
+  return el;
+}
+// One mark per task, in the order of the heatmap: solved, failed (red, taller) or not supported (low).
+function solvedMarks(tool, label) {
+  return svg("svg", {class: "solved", width: 4 * dataTasks.length, height: 13, role: "img", "aria-label": label}, svg("title", {}, label),
+    ...dataTasks.map((k, i) => {
+      const c = cell(tool, k.id);
+      if (pending(tool, k.id, c)) return null;
+      const [cls, top] = !c || c.status === "unsupported" ? ["na", 9] : c.status === "ok" ? ["ok", 3] : ["bad", 0];
+      return svg("rect", {class: cls, x: 4 * i, y: top, width: 2.6, height: 11 - top});
+    }));
+}
+// Axes with a label at every tick: on a log scale, Plot's own tickFormat leaves out those at 60 s.
+const ticksX = (ticks, fmt) => Plot.axisX(ticks, {text: (d) => fmt(d), tickSize: 4, label: null});
+const ticksY = (ticks, fmt) => Plot.axisY(ticks, {text: (d) => fmt(d), tickSize: 4, label: null});
+// An axis line that covers only the data, so that its ends say what the smallest and largest value are.
+const rangeLine = (lo, hi) => (index, {x}, values, {height, marginBottom}) =>
+  svg("line", {x1: x(lo), x2: x(hi), y1: height - marginBottom, y2: height - marginBottom, stroke: css("--text-2")});
+// Names at the ends of the lines, moved apart where they would overlap. A click highlights the tool.
+const endLabels = (ends, hl, pick) => (index, {x, y}, values, {height, marginTop, marginBottom}) => {
+  const gap = 12.5, ds = ends.map((d) => ({...d, y0: y(d.v)})).sort((a, b) => a.y0 - b.y0);
+  // Names that would overlap form a block, placed around the middle of where its lines end.
+  const blocks = [];
+  ds.forEach((d, i) => {
+    let b = {sum: d.y0 - i * gap, n: 1};
+    while (blocks.length && blocks.at(-1).sum / blocks.at(-1).n > b.sum / b.n) { const a = blocks.pop(); b = {sum: a.sum + b.sum, n: a.n + b.n}; }
+    blocks.push(b);
+  });
+  blocks.flatMap((b) => Array(b.n).fill(b.sum / b.n)).forEach((at, i) => { ds[i].y = at + i * gap; });
+  ds.forEach((d, i) => { d.y = Math.max(d.y, i ? ds[i - 1].y + gap : marginTop - 44); });
+  for (let i = ds.length - 1, max = height - marginBottom + 8; i >= 0; i--) { ds[i].y = Math.min(ds[i].y, max); max = ds[i].y - gap; }
+  return svg("g", {}, ...ds.flatMap((d) => {
+    const on = d.tool === hl, x0 = x(d.size), ink = css(on ? "--text" : "--text-2");
+    const text = svg("text", {x: x0 + 24, y: d.y, dy: ".32em", "text-anchor": "start", "font-size": 13, fill: ink, "font-weight": on ? 700 : 400, style: "cursor:pointer"}, d.label);
+    text.addEventListener("click", () => pick(d.tool));
+    return [svg("path", {d: `M${x0 + 5},${d.y0}L${x0 + 20},${d.y}`, stroke: css(on ? "--text" : "--rule"), fill: "none"}), text];
+  }));
+};
+// The width for a chart: that of the page, without the column of margin notes.
+function figureWidth(max) {
+  const w = view.clientWidth - 2 * parseFloat(getComputedStyle(view).paddingLeft);
+  return Math.min(max, matchMedia("(min-width: 1100px)").matches ? w - 21 * 16 : w);
+}
+
 // ---- views -----------------------------------------------------------------------------------
 // Filtering makes the ranking shorter or longer: when the heatmap is what the reader looks at, keep it in place.
 function refilter() {
@@ -475,13 +557,12 @@ function viewOverview() {
     {id: "tool", label: "Tool", sort: (t) => t.label},
     {id: "kind", label: "Kind", sort: (t) => t.kind},
     {id: "interface", label: "Interface", sort: (t) => toolInterface(t)},
-    {id: "score", label: `${METRICS[state.metric].label}: ${timesLowest()} (geometric mean)`, sort: (t) => toolScore(t.id).gm ?? Infinity},
+    {id: "score", label: `${METRICS[state.metric].label}, ${timesLowest()}`, axis: true, sort: (t) => toolScore(t.id).gm ?? Infinity},
     {id: "solved", label: "Tasks solved", sort: (t) => -coverage(t.id).ok},
-    {id: "startup", label: "Startup (wall time)", num: true, sort: (t) => value(cell(t.id, "t00_one", sizes[0], "multi")) ?? Infinity},
+    {id: "startup", label: "Startup", num: true, sort: (t) => value(cell(t.id, "t00_one", sizes[0], "multi")) ?? Infinity},
     {id: "messy", label: "Messy CSV", num: true, sort: (t) => -messyScore(t.id).pass},
     {id: "version", label: "Version", sort: (t) => t.version},
   ];
-  const maxLog = Math.log(d3.max(tools, (t) => toolScore(t.id).gm) || 2);
   function fill() {
     const col = cols.find((c) => c.id === sortKey);
     const rows = sortKey === "score" || !col.sort ? tools : [...tools].sort((a, b) => d3.ascending(col.sort(a), col.sort(b)));
@@ -489,26 +570,20 @@ function viewOverview() {
     const head = h("tr", {}, cols.map((c) => h("th", {
       class: [c.num ? "num" : "", c.sort ? "sortable" : "", c.id === sortKey ? "sorted" : "", c.id === sortKey && !asc ? "asc" : ""].join(" "),
       onclick: c.sort ? () => { asc = sortKey === c.id ? !asc : true; sortKey = c.id; fill(); } : null,
-      scope: "col"}, c.label)));
+      "data-col": c.id, scope: "col"}, h("span", {class: "name"}, c.label), c.axis ? h("div", {class: "barcell"}, h("span", {class: "x"}), stripAxis()) : null)));
     const body = rows.map((t, i) => {
       const s = toolScore(t.id), cov = coverage(t.id), ms = messyScore(t.id);
       const st = cell(t.id, "t00_one", sizes[0], "multi");
-      const w = s.gm ? Math.max(2, 100 * Math.log(Math.max(s.gm, 1.0001)) / maxLog) : 0;
       return h("tr", {},
         h("td", {class: "num muted"}, i + 1),
         h("td", {}, h("a", {href: link("tool", t.id)}, t.label),
           t.url ? h("a", {href: t.url, class: "ext", title: `${t.label} website`, "aria-label": `${t.label} website`}, "↗") : null),
-        h("td", {class: "muted"}, t.kind),
-        h("td", {class: "muted", title: toolInterface(t)}, usesSql(t) ? `${t.interface} + SQL` : t.interface),
-        h("td", {}, s.gm ? h("div", {class: "barcell"},
-          h("span", {style: "min-width:3.2rem;text-align:right"}, `${fmtRatio(s.gm)}×`),
-          h("span", {class: "bar-track"}, h("span", {class: "bar", style: `width:${w}%`})),
-          h("small", {}, `over ${s.n}`)) : h("span", {class: "muted"}, "–")),
-        h("td", {}, h("span", {class: "cov", title: `${cov.ok} correct, ${cov.bad} failed, ${cov.na} not supported`},
-            h("span", {class: "ok", style: `width:${100 * cov.ok / dataTasks.length}%`}),
-            h("span", {class: "bad", style: `width:${100 * cov.bad / dataTasks.length}%`})),
-          " ", `${cov.ok}/${dataTasks.length}`, cov.bad ? failPill(t.id, failedCells(t.id), {style: "margin-left:.4rem"}) : null,
-          cov.na ? unsupportedPill(t.id, unsupportedTasks(t.id), {style: "margin-left:.4rem"}) : null),
+        h("td", {class: "muted", "data-col": "kind"}, t.kind),
+        h("td", {class: "muted", "data-col": "interface", title: toolInterface(t)}, usesSql(t) ? `${t.interface} + SQL` : t.interface),
+        h("td", {class: "graphic"}, s.gm ? h("div", {class: "barcell"}, h("span", {class: "x"}, `${fmtRatio(s.gm)}×`), strip(t.id, s.gm)) : h("span", {class: "muted"}, "–")),
+        h("td", {class: "graphic"}, h("span", {class: "cov"}, solvedMarks(t.id, `${cov.ok} correct, ${cov.bad} failed, ${cov.na} not supported`),
+          h("span", {}, `${cov.ok}/${dataTasks.length}`), cov.bad ? failPill(t.id, failedCells(t.id)) : null,
+          cov.na ? unsupportedPill(t.id, unsupportedTasks(t.id)) : null)),
         h("td", {class: "num"}, st && st.status === "ok" ? fmtTime(st.median) : "–"),
         h("td", {class: "num"}, ms.total ? `${ms.pass}/${ms.total}` : "–"),
         h("td", {class: "muted", title: t.version_output || ""}, t.version || ""));
@@ -528,11 +603,15 @@ function viewOverview() {
       state.mode === "multi" ? "default threads." : "one thread."),
     h("div", {class: "card"},
       h("h2", {}, "Ranking"),
-      h("p", {class: "muted"}, `Ranked by the geometric mean of each tool's ${m.term} relative to ${lowestOf()} for each task, `,
-        "over the tasks the tool solves. A tool that solves few tasks can rank high: read the ranking together with ",
-        h("em", {}, "Tasks solved"), ". Hover over ✗ (not solved) or – (not supported) for the reasons. ", h("a", {href: link("about", "faq")}, "Why doesn't the first tool show 1.0×?"),
-        " Startup is the time to print the value 1, which dominates at small sizes. ",
-        "Messy CSV: quirks (of 8) for which every supported task was answered correctly."),
+      h("div", {class: "notes3"},
+        h("p", {class: "note"}, `Ranked by the geometric mean of each tool's ${m.term} relative to ${lowestOf()} for each task, `,
+          "over the tasks the tool solves. A tool that solves few tasks can rank high: read the ranking together with ",
+          h("em", {}, "Tasks solved"), ". ", h("a", {href: link("about", "faq")}, "Why doesn't the first tool show 1.0×?")),
+        h("p", {class: "note"}, "In the graphic, every thin line is one task and the dot is their geometric mean, on a log scale. ",
+          "▸ stands for tasks beyond 1,000×. Hover over a line for the task, the time and the command."),
+        h("p", {class: "note"}, h("em", {}, "Tasks solved"), " has one mark per task, in the order of the table below: red failed, low is not supported. ",
+          "Hover over ✗ and – for the reasons. ", h("em", {}, "Startup"), " is the wall time to print the value 1. ",
+          h("em", {}, "Messy CSV"), " counts the quirks (of 8) handled correctly.")),
       tools.length ? table : h("p", {}, !D.tools.some((t) => coverage(t.id).ok) ? `Nothing was measured at ${fmtRows(state.size)} rows${state.mode === "single" ? " with one thread" : ""}.` : `No ${state.kinds ? "tool of the selected kinds" : "tool"} solves all ${dataTasks.length} tasks at ${fmtRows(state.size)} rows${state.mode === "single" ? " with one thread" : ""}.`)),
     tools.length ? h("div", {class: "card", id: "heatmap"},
       h("h2", {}, state.complete ? "Tools that solve every task" : "Every tool, every task"),
@@ -549,15 +628,12 @@ function valuesSwitch() {
 }
 
 function heatLegend() {
-  const ramp = css("--ramp").split(",").map((s) => s.trim());
-  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-  const stops = dark ? [...ramp].reverse().slice(1) : ramp;
   return h("div", {class: "legend"},
     h("span", {}, state.values === "abs" ? `Numbers: ${METRICS[state.metric].term}. Color: ${METRICS[state.metric].term}, ${timesLowest()}: 1 `
-      : `${METRICS[state.metric].label}, ${timesLowest()}: 1 `, h("span", {class: "ramp", style: `background:linear-gradient(90deg,${stops.join(",")})`}), " 100+"),
-    h("span", {}, h("span", {class: "swatch", style: "background:var(--empty)"}), "– not supported (no command for the task)"),
+      : `${METRICS[state.metric].label}, ${timesLowest()}: 1 `, h("span", {class: "ramp", style: `background:linear-gradient(90deg,${rampStops().join(",")})`}), " 100+"),
+    h("span", {}, "– not supported (no command for the task)"),
     D.tools.some((t) => dataTasks.some((k) => pending(t.id, k.id, cell(t.id, k.id)))) ? h("span", {}, h("span", {class: "swatch pending-swatch"}), "… not measured yet (run in progress)") : null,
-    h("span", {}, h("span", {class: "swatch", style: "background:color-mix(in srgb, var(--bad) 25%, var(--surface))"}), "✗ wrong, error or timeout"),
+    h("span", {}, h("span", {class: "cross"}, "✗"), " wrong, error or timeout"),
     h("span", {}, "· skipped (failed at a smaller size)"),
     h("span", {}, h("span", {class: "swatch alt-swatch"}), "SQL through the tool (qsv sqlp, csvsql, sq sql), not its own commands"),
     h("span", {}, "Click a cell for the task, hover for the numbers and the command."));
@@ -602,7 +678,7 @@ function taskPicker(current) {
   const groups = d3.group(D.tasks, (t) => t.group);
   return h("div", {class: "picker"}, [...groups].flatMap(([g, ts]) => [
     h("span", {class: "group"}, g),
-    ...ts.map((t) => h("a", {href: link("task", t.id), class: t.id === current ? "active" : ""}, t.short))]));
+    h("span", {class: "links"}, ts.map((t) => h("a", {href: link("task", t.id), class: t.id === current ? "active" : ""}, t.short)))]));
 }
 
 function viewTask() {
@@ -629,17 +705,19 @@ function viewTask() {
     const order = ok.map((c) => toolsById.get(c.tool).label);
     const pts = m.ci ? ok.flatMap((c) => c.runs.map((v) => ({label: toolsById.get(c.tool).label, v}))) : [];
     const rows = ok.map((c) => ({...c, label: toolsById.get(c.tool).label, v: value(c)}));
+    const lo = d3.min(rows, (d) => m.ci ? Math.min(d.ci_lo, d.min) : d.v), hi = d3.max(rows, (d) => m.ci ? Math.max(d.ci_hi, d.max) : d.v);
     chart = Plot.plot({
-      width: Math.min(1100, view.clientWidth - 40), height: 40 + 26 * ok.length,
-      marginLeft: 120, marginRight: state.dotLabels ? 180 : 40, style: {fontSize: "12px", background: "transparent"},
-      x: {type: "log", label: `${m.label} (log scale) →`, grid: true, tickFormat: (d) => m.fmt(d),
-        ticks: logTicks(d3.min(rows, (d) => m.ci ? Math.min(d.ci_lo, d.min) : d.v), d3.max(rows, (d) => m.ci ? Math.max(d.ci_hi, d.max) : d.v))},
-      y: {domain: order, label: null},
+      width: figureWidth(960), height: 50 + 22 * ok.length,
+      marginLeft: narrow() ? 125 : 150, marginRight: !state.dotLabels ? 30 : narrow() ? 74 : 150, marginBottom: 44, style: {fontSize: "14px", background: "transparent"},
+      x: {type: "log", label: null, axis: null},
+      y: {domain: order, label: null, tickSize: 0},
       marks: [
-        m.ci ? Plot.dot(pts, {x: "v", y: "label", r: 1.6, fill: "currentColor", fillOpacity: 0.22}) : null,
-        m.ci ? Plot.ruleY(rows, {y: "label", x1: "ci_lo", x2: "ci_hi", stroke: css("--accent"), strokeWidth: 3, strokeLinecap: "round"}) : null,
-        Plot.dot(rows, {x: "v", y: "label", r: 4.5, fill: css("--accent"), stroke: css("--surface"), strokeWidth: 1.5}),
-        state.dotLabels ? Plot.text(rows, {x: (d) => m.ci ? Math.max(d.ci_hi, d.v) : d.v, y: "label", text: (d) => `${m.fmt(d.v)} · ${plural(d.n, "run")}${d.ci_exact ? "" : "*"}`, dx: 38, textAnchor: "start", fill: "currentColor"}) : null,
+        rangeLine(lo, hi), ticksX(logTicks(lo, hi), fmtTick(m.fmt)),
+        Plot.ruleY(rows, {y: "label", x1: lo, x2: (d) => m.ci ? d.ci_lo : d.v, stroke: css("--faint"), strokeDasharray: "1,4"}),
+        m.ci ? Plot.tickX(pts, {x: "v", y: "label", stroke: css("--text"), strokeOpacity: 0.25, insetTop: 6, insetBottom: 6}) : null,
+        m.ci ? Plot.ruleY(rows, {y: "label", x1: "ci_lo", x2: "ci_hi", stroke: css("--text"), strokeWidth: 1.5}) : null,
+        Plot.dot(rows, {x: "v", y: "label", r: 4, fill: css("--text"), stroke: css("--paper"), strokeWidth: 1.5}),
+        state.dotLabels ? Plot.text(rows, {x: (d) => m.ci ? Math.max(d.ci_hi, d.max) : d.v, y: "label", text: (d) => `${m.fmt(d.v)}${narrow() ? "" : `, ${plural(d.n, "run")}`}${d.ci_exact ? "" : "*"}`, dx: 12, textAnchor: "start", fill: css("--text-2")}) : null,
         Plot.tip(rows, Plot.pointerY({x: "v", y: "label", title: (d) =>
           `${d.label}: ${m.fmt(d.v)} (${fmtRatio(ratio(d))}× ${lowestOf()})` +
           (m.ci ? `\n95% CI ${fmtTime(d.ci_lo)} – ${fmtTime(d.ci_hi)}, ${plural(d.n, "run")}` : "")})),
@@ -660,19 +738,20 @@ function viewTask() {
   const hlSel = h("select", {"aria-label": "Highlight a tool", onchange: (e) => { state.hl = e.target.value; render(); }},
     [...D.tools].sort((a, b) => a.label.localeCompare(b.label, "en", {sensitivity: "base"}))
       .map((t) => h("option", {value: t.id, selected: t.id === hl}, t.label)));
-  const scaling = id === "t00_one" ? null : Plot.plot({
-    width: Math.min(1100, view.clientWidth - 40), height: 380, marginLeft: 70, marginRight: 120,
-    style: {fontSize: "12px", background: "transparent"},
-    x: {type: "log", label: "Rows (log scale) →", ticks: sizes, tickFormat: fmtRows},
-    y: {type: "log", label: `↑ ${m.label} (log scale)`, grid: true, tickFormat: (d) => m.fmt(d),
-      ticks: scaleData.length ? logTicks(d3.min(scaleData, (d) => d.v), d3.max(scaleData, (d) => d.v)) : undefined},
+  // Labelled at the end of its line: every tool that reaches the largest size.
+  const ends = scaleData.filter((d) => d.size === sizes.at(-1) || (d.tool === hl && d.size === d3.max(scaleData.filter((e) => e.tool === hl), (e) => e.size)));
+  const scaling = id === "t00_one" || !scaleData.length ? null : Plot.plot({
+    width: figureWidth(960), height: 560, marginLeft: 60, marginRight: narrow() ? 130 : 175, marginTop: 50, marginBottom: 40,
+    style: {fontSize: "14px", background: "transparent"},
+    x: {type: "log", label: null, ticks: narrow() ? sizes.filter((z, i) => i % 2 === 0) : sizes, tickFormat: fmtRows, tickSize: 4},
+    y: {type: "log", label: null, axis: null},
     marks: [
-      Plot.line(scaleData.filter((d) => d.tool !== hl), {x: "size", y: "v", z: "tool", stroke: css("--axis"), strokeWidth: 1.2}),
-      Plot.line(scaleData.filter((d) => d.tool === hl), {x: "size", y: "v", stroke: css("--accent"), strokeWidth: 2.5}),
-      Plot.dot(scaleData.filter((d) => d.tool === hl), {x: "size", y: "v", fill: css("--accent"), r: 4, stroke: css("--surface"), strokeWidth: 1.5}),
-      Plot.text(scaleData.filter((d) => d.tool === hl && d.size === d3.max(scaleData.filter((e) => e.tool === hl), (e) => e.size)),
-        {x: "size", y: "v", text: "label", dx: 8, textAnchor: "start", fill: "currentColor", fontWeight: 600}),
-      Plot.tip(scaleData, Plot.pointer({x: "size", y: "v", title: (d) => `${d.label}: ${m.fmt(d.v)} at ${fmtRows(d.size)} rows`})),
+      rangeLine(sizes[0], sizes.at(-1)), ticksY(logTicks(d3.min(scaleData, (d) => d.v), d3.max(scaleData, (d) => d.v)), fmtTick(m.fmt)),
+      Plot.line(scaleData.filter((d) => d.tool !== hl), {x: "size", y: "v", z: "tool", stroke: css("--faint"), strokeWidth: 0.9}),
+      Plot.line(scaleData.filter((d) => d.tool === hl), {x: "size", y: "v", stroke: css("--text"), strokeWidth: 2}),
+      Plot.dot(scaleData.filter((d) => d.tool === hl), {x: "size", y: "v", fill: css("--text"), r: 3.5, stroke: css("--paper"), strokeWidth: 1.5}),
+      endLabels(ends, hl, (tool) => { state.hl = tool; render(); }),
+      Plot.tip(scaleData, Plot.pointer({x: "size", y: "v", maxRadius: 20, title: (d) => `${d.label}: ${m.fmt(d.v)} at ${fmtRows(d.size)} rows`})),
     ],
   });
 
@@ -692,15 +771,19 @@ function viewTask() {
       h("h2", {}, `${ok.length} of ${D.tools.length} tools, at ${fmtRows(size)} rows`),
       notYet.length ? h("p", {class: "pending-note"}, `${NOT_YET[0].toUpperCase()}${NOT_YET.slice(1)} at ${fmtRows(size)} rows (run in progress): `,
         notYet.map((t, i) => [i ? ", " : "", h("a", {href: link("tool", t.id)}, t.label)]), ".") : null,
-      m.ci ? h("p", {class: "muted"}, "Dot: median of all timed runs, from all rounds (their number is next to it). Bar: its 95% confidence interval; ",
-        "* = fewer than 6 runs, so the bar is their range. Faint dots: every individual run. ",
-        h("a", {href: link("about")}, "How often each command runs")) : null,
-      ok.length ? h("label", {class: "toggle"}, h("input", {type: "checkbox", checked: state.dotLabels,
-        onchange: (e) => { state.dotLabels = e.target.checked; render(); }}), " Show the time and number of runs next to each tool") : null,
-      h("figure", {class: "plot"}, chart), failed ? h("h3", {}, "Not timed") : null, failed),
+      h("div", {class: "aside"}, h("div", {class: "notes-col"},
+        h("p", {class: "note"}, `${m.label} on a log scale. `, m.ci ? ["The dot is the median of all timed runs, from all rounds. The line through it is the 95% confidence interval, ",
+          "and the faint ticks are the individual runs. An asterisk means fewer than 6 runs, where the line is their range instead. ",
+          h("a", {href: link("about")}, "How often each command runs"), "."] : null),
+        ok.length ? h("label", {class: "toggle note"}, h("input", {type: "checkbox", checked: state.dotLabels,
+          onchange: (e) => { state.dotLabels = e.target.checked; render(); }}), " Show the numbers") : null),
+      h("figure", {class: "plot"}, chart)), failed ? h("h3", {}, "Not timed") : null, failed),
     scaling ? h("div", {class: "card"}, h("h2", {}, "How it grows with the number of rows"),
-      h("p", {}, "Highlight ", hlSel, h("span", {class: "muted"}, " (the other tools in gray; hover for names)")),
-      h("figure", {class: "plot"}, scaling)) : null,
+      h("div", {class: "aside"}, h("div", {class: "notes-col"},
+        h("p", {class: "note"}, `${m.label} against the number of rows, both on a log scale. One line per tool; names are at the right for tools that reach ${fmtRows(sizes.at(-1))} rows. `,
+          "Hover over a line that stops earlier for its name."),
+        h("p", {class: "note"}, "Highlight ", hlSel, ", or click on a name.")),
+      h("figure", {class: "plot"}, scaling))) : null,
     h("div", {class: "card"}, h("h2", {}, "The command, for every tool"),
       h("p", {class: "muted"}, "Exactly what was timed (paths shortened). Implementations are idiomatic: what the tool's documentation would suggest."),
       cmds));
@@ -710,7 +793,7 @@ function toolPicker(current) {
   const groups = d3.group(D.tools, (t) => t.kind);
   return h("div", {class: "picker"}, [...groups].flatMap(([g, ts]) => [
     h("span", {class: "group"}, g),
-    ...ts.map((t) => h("a", {href: link("tool", t.id), class: t.id === current ? "active" : ""}, t.label))]));
+    h("span", {class: "links"}, ts.map((t) => h("a", {href: link("tool", t.id), class: t.id === current ? "active" : ""}, t.label)))]));
 }
 
 function viewTool() {
@@ -763,21 +846,22 @@ function viewTool() {
       .filter((r) => r.a?.status === "ok" && r.b?.status === "ok")
       .map((r) => ({task: r.k.short, multi: r.a.median, single: r.b.median}));
     if (rows.length) {
+      const lo = d3.min(rows, (r) => Math.min(r.multi, r.single)), hi = d3.max(rows, (r) => Math.max(r.multi, r.single));
       threads = h("div", {class: "card"}, h("h2", {}, "Default threads vs one thread"),
-        h("p", {class: "muted"}, `Wall time at ${fmtRows(state.size)} rows (whatever the metric). Filled: default threads. Open: pinned to one CPU, with the tool's own thread setting.`),
+        h("div", {class: "aside"}, h("div", {class: "notes-col"}, h("p", {class: "note"}, `Wall time at ${fmtRows(state.size)} rows (whatever the metric), on a log scale. Filled: default threads. Open: pinned to one CPU, with the tool's own thread setting.`)),
         h("figure", {class: "plot"}, Plot.plot({
-          width: Math.min(1000, view.clientWidth - 40), height: 40 + 24 * rows.length, marginLeft: 150, marginRight: 60,
-          style: {fontSize: "12px", background: "transparent"},
-          x: {type: "log", label: "Wall time (log scale) →", grid: true, tickFormat: fmtTime,
-            ticks: logTicks(d3.min(rows, (r) => Math.min(r.multi, r.single)), d3.max(rows, (r) => Math.max(r.multi, r.single)))},
-          y: {domain: rows.map((r) => r.task), label: null},
+          width: figureWidth(960), height: 50 + 22 * rows.length, marginLeft: narrow() ? 130 : 160, marginRight: 30, marginBottom: 40,
+          style: {fontSize: "14px", background: "transparent"},
+          x: {type: "log", label: null, axis: null},
+          y: {domain: rows.map((r) => r.task), label: null, tickSize: 0},
           marks: [
-            Plot.ruleY(rows, {y: "task", x1: "multi", x2: "single", stroke: css("--axis"), strokeWidth: 2}),
-            Plot.dot(rows, {x: "single", y: "task", r: 4.5, stroke: css("--accent"), strokeWidth: 2, fill: css("--surface")}),
-            Plot.dot(rows, {x: "multi", y: "task", r: 4.5, fill: css("--accent")}),
+            rangeLine(lo, hi), ticksX(logTicks(lo, hi, "wall"), fmtTick(fmtTime)),
+            Plot.ruleY(rows, {y: "task", x1: "multi", x2: "single", stroke: css("--text-2"), strokeWidth: 1}),
+            Plot.dot(rows, {x: "single", y: "task", r: 4, stroke: css("--text"), strokeWidth: 1.3, fill: css("--paper")}),
+            Plot.dot(rows, {x: "multi", y: "task", r: 4, fill: css("--text")}),
             Plot.tip(rows, Plot.pointerY({x: "multi", y: "task", title: (d) => `${d.task}\ndefault: ${fmtTime(d.multi)}\none thread: ${fmtTime(d.single)} (${(d.single / d.multi).toFixed(2)}×)`})),
           ],
-        })));
+        }))));
     }
   }
 
@@ -796,15 +880,16 @@ function viewCorrectness() {
     const n = (s) => cs.filter((c) => c.status === s).length;
     return {t, ok: n("ok"), wrong: n("wrong"), error: n("error") + n("timeout") + n("oom"), skipped: n("skipped"), na: dataTasks.length - cs.filter((c) => c.status !== "unsupported").length};
   });
-  const valTable = h("table", {class: "data"},
+  const zero = () => h("span", {class: "zero"}, "0");
+  const valTable = h("table", {class: "data narrow"},
     h("thead", {}, h("tr", {}, ["Tool", "Correct", "Wrong", "Error / timeout", "Skipped", "Not supported"].map((s, i) => h("th", {class: i ? "num" : ""}, s)))),
     h("tbody", {}, counts.map((r) => h("tr", {},
       h("td", {}, h("a", {href: link("tool", r.t.id)}, r.t.label)),
       h("td", {class: "num"}, r.ok),
-      h("td", {class: "num"}, r.wrong ? failPill(r.t.id, failedCells(r.t.id).filter((c) => c.status === "wrong")) : "0"),
-      h("td", {class: "num"}, r.error ? failPill(r.t.id, failedCells(r.t.id).filter((c) => ["error", "timeout", "oom"].includes(c.status))) : "0"),
-      h("td", {class: "num"}, r.skipped || "0"),
-      h("td", {class: "num muted"}, unsupportedTasks(r.t.id).length ? unsupportedPill(r.t.id, unsupportedTasks(r.t.id)) : "0")))));
+      h("td", {class: "num"}, r.wrong ? failPill(r.t.id, failedCells(r.t.id).filter((c) => c.status === "wrong")) : zero()),
+      h("td", {class: "num"}, r.error ? failPill(r.t.id, failedCells(r.t.id).filter((c) => ["error", "timeout", "oom"].includes(c.status))) : zero()),
+      h("td", {class: "num"}, r.skipped || zero()),
+      h("td", {class: "num muted"}, unsupportedTasks(r.t.id).length ? unsupportedPill(r.t.id, unsupportedTasks(r.t.id)) : zero())))));
 
   // Messy CSV
   const quirkOrder = ["quoted_comma", "embedded_newline", "escaped_quote", "all_quoted", "crlf", "bom", "utf8", "no_final_newline"]
@@ -841,9 +926,8 @@ function viewCorrectness() {
       h("p", {}, "The benchmark data is deliberately clean, so that tools that don't understand CSV can take part. ",
         "These small files have one real-world quirk each. They are validated, not timed. ",
         "Each cell: tasks answered correctly, of those the tool supports (count, select, two filters, group by, distinct)."),
-      h("div", {class: "legend"},
-        h("span", {}, h("span", {class: "swatch", style: "background:var(--good)"}), "✓ all correct"),
-        h("span", {}, h("span", {class: "swatch", style: "background:var(--bad)"}), "✗ at least one wrong answer or error")),
+      h("div", {class: "legend"}, h("span", {}, "✓ all correct"),
+        h("span", {}, h("span", {class: "cross"}, "✗"), " at least one wrong answer or error"), h("span", {}, "– not supported")),
       matrix,
       h("dl", {class: "meta", style: "margin-top:1rem"}, quirkOrder.flatMap((q) => [h("dt", {}, q.replaceAll("_", " ")), h("dd", {}, D.quirks[q] || "")]))));
 }
@@ -865,7 +949,7 @@ function runsCard(m) {
       h("td", {class: "num"}, cs.filter((c) => !c.ci_exact).length || "–"));
   });
   const fmtS = (x) => (x === undefined || x === null ? "?" : `${x} s`);
-  const rule = s.max_runs ? h("table", {class: "data"},
+  const rule = s.max_runs ? h("table", {class: "data narrow"},
     h("thead", {}, h("tr", {}, ["One run takes", "Warmup runs (not timed)", "Timed runs per round"].map((t) => h("th", {}, t)))),
     h("tbody", {},
       h("tr", {}, h("td", {}, "under 1 s"), h("td", {}, "3"),
@@ -1081,8 +1165,12 @@ function viewConclusions() {
   const listText = (items) => list(items).join("");
   const card = (title, ...body) => h("div", {class: "card concl"}, h("h2", {}, title), ...body);
   const p = (...xs) => h("p", {}, ...xs);
-  const table = (head, rows) => h("table", {class: "data"}, h("thead", {}, h("tr", {}, head.map((x, i) => h("th", {class: i ? "num" : ""}, x)))),
-    h("tbody", {}, rows.map((r) => h("tr", {}, r.map((x, i) => h("td", {class: i ? "num" : ""}, x))))));
+  // Numbers (plain text) to the right; names (links and other elements) to the left, like the first column.
+  const table = (head, rows) => {
+    const align = (i) => i && !rows.some((r) => r[i] instanceof Node) ? "num" : "";
+    return h("table", {class: "data narrow"}, h("thead", {}, h("tr", {}, head.map((x, i) => h("th", {class: align(i)}, x)))),
+      h("tbody", {}, rows.map((r) => h("tr", {}, r.map((x, i) => h("td", {class: align(i)}, x))))));
+  };
   const supported = (id, task) => (toolsById.get(id)?.tasks || []).includes(task);
   const pendingAt = (size) => D.tools.reduce((n, t) => n + dataTasks.filter((k) => supported(t.id, k.id) && !cellIndex.get(key(t.id, k.id, size, "multi"))).length, 0);
   const out = [];
@@ -1241,7 +1329,7 @@ function viewConclusions() {
       byStatus("oom").length ? p(h("strong", {}, "Out of memory: "), pairs_(byStatus("oom")), ".") : null,
       errs.length ? [p(h("strong", {}, "Errors"), " (the command failed), per tool, with the first message:"),
         table(["Tool", "Tasks", "From", "Message"], errs.map(([id, bs]) => [tl(id), `${bs.length}`, fmtRows(d3.min(bs, (b) => b.c.size)),
-          h("span", {class: "muted"}, (bs[0].c.detail || "").replace(/\s+/g, " ").replace(/ Use the '-i'.*$/, "").slice(0, 160))]))] : null,
+          h("span", {class: "muted message"}, (bs[0].c.detail || "").replace(/\s+/g, " ").replace(/ Use the '-i'.*$/, "").slice(0, 160))]))] : null,
     ] : p("Every supported task gives the right answer at every size measured."),
     mq.size ? p(`On the messy files (quoted commas, embedded newlines, escaped quotes and other real-world quirks), ${allOk.length} of ${mq.size} tools answer every supported task correctly. `,
       failing.length ? [`These don't, with the quirks they fail on: `, list(failing.map(([id, rows]) => [tl(id), ` (${[...new Set(rows.filter((r) => BAD.has(r.status)).map((r) => r.quirk.replaceAll("_", " ")))].join(", ")})`])), `. `,
@@ -1285,6 +1373,7 @@ function render() {
   hideTip();
   renderScenario();
   $("#filters").hidden = state.view !== "overview";
+  view.dataset.view = state.view;
   ({overview: viewOverview, task: viewTask, tool: viewTool, correctness: viewCorrectness, conclusions: viewConclusions, about: viewAbout})[state.view]();
 }
 
