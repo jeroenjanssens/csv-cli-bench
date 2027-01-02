@@ -597,10 +597,10 @@ function viewOverview() {
   $("#filters").replaceChildren(chips);
   chips.scrollLeft = x;
   show(
-    h("h1", {}, "Command-line tools for CSV, benchmarked"),
+    h("header", {class: "title"}, h("h1", {}, "Command-line tools for CSV, benchmarked"),
     h("p", {class: "lede"}, `${D.tools.length} tools, ${dataTasks.length + 1} tasks, from ${fmtRows(sizes[0])} to ${fmtRows(sizes.at(-1))} rows. `,
       `Every answer is validated before it is timed. Showing ${m.term} at ${fmtRows(state.size)} rows, `,
-      state.mode === "multi" ? "default threads." : "one thread."),
+      state.mode === "multi" ? "default threads." : "one thread.")),
     h("div", {class: "card"},
       h("h2", {}, "Ranking"),
       h("div", {class: "notes3"},
