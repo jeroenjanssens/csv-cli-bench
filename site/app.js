@@ -516,9 +516,15 @@ const ticksY = (ticks, fmt) => Plot.axisY(ticks, {text: (d) => fmt(d), tickSize:
 // An axis line that covers only the data, so that its ends say what the smallest and largest value are.
 const rangeLine = (lo, hi) => (index, {x}, values, {height, marginBottom}) =>
   svg("line", {x1: x(lo), x2: x(hi), y1: height - marginBottom, y2: height - marginBottom, stroke: css("--text-2")});
-// Names at the ends of the lines, moved apart where they would overlap. A click highlights the tool.
-const endLabels = (ends, hl, pick) => (index, {x, y}, values, {height, marginTop, marginBottom}) => {
-  const gap = 12.5, ds = ends.map((d) => ({...d, y0: y(d.v)})).sort((a, b) => a.y0 - b.y0);
+// Names to the right of the lines, moved apart where they would overlap. A click highlights the tool. The name of a
+// line that stops earlier (its tool failed at the next size) is where the line was heading, with a dotted line to it.
+const endLabels = (lines, hl, pick) => (index, {x, y}, values, {width, height, marginTop, marginRight, marginBottom}) => {
+  const right = width - marginRight, gap = 12.5;
+  const ds = lines.map((ps) => {
+    const d = ps.at(-1), before = ps.at(-2), x0 = x(d.size), yEnd = y(d.v), early = x0 < right - 1;
+    const slope = early && before ? (yEnd - y(before.v)) / (x0 - x(before.size)) : 0;
+    return {...d, x0, yEnd, early, y0: Math.max(marginTop - 44, yEnd + slope * (right - x0))};
+  }).sort((a, b) => a.y0 - b.y0);
   // Names that would overlap form a block, placed around the middle of where its lines end.
   const blocks = [];
   ds.forEach((d, i) => {
@@ -530,11 +536,39 @@ const endLabels = (ends, hl, pick) => (index, {x, y}, values, {height, marginTop
   ds.forEach((d, i) => { d.y = Math.max(d.y, i ? ds[i - 1].y + gap : marginTop - 44); });
   for (let i = ds.length - 1, max = height - marginBottom + 8; i >= 0; i--) { ds[i].y = Math.min(ds[i].y, max); max = ds[i].y - gap; }
   return svg("g", {}, ...ds.flatMap((d) => {
-    const on = d.tool === hl, x0 = x(d.size), ink = css(on ? "--text" : "--text-2");
-    const text = svg("text", {x: x0 + 24, y: d.y, dy: ".32em", "text-anchor": "start", "font-size": 13, fill: ink, "font-weight": on ? 700 : 400, style: "cursor:pointer"}, d.label);
+    const on = d.tool === hl, ink = css(on ? "--text" : "--text-2");
+    const text = svg("text", {x: right + 24, y: d.y, dy: ".32em", "text-anchor": "start", "font-size": 13, fill: ink, "font-weight": on ? 700 : 400, style: "cursor:pointer"}, d.label);
     text.addEventListener("click", () => pick(d.tool));
-    return [svg("path", {d: `M${x0 + 5},${d.y0}L${x0 + 20},${d.y}`, stroke: css(on ? "--text" : "--rule"), fill: "none"}), text];
+    return [svg("path", {d: `M${d.x0 + 5},${d.yEnd}L${right + 20},${d.y}`, stroke: css(on ? "--text" : d.early ? "--faint" : "--rule"),
+      "stroke-dasharray": d.early ? "1.5,3" : "none", fill: "none"}), text];
   }));
+};
+// The line nearest to the pointer: darker, with its name and the value at the nearest size. A click highlights its tool.
+const pickLine = (lines, pick, tip) => (index, {x, y}, values, {width, height, marginTop, marginRight, marginBottom, marginLeft}) => {
+  const ls = lines.map((ps) => ps.map((d) => ({d, px: x(d.size), py: y(d.v)})));
+  const toSegment = (mx, my, a, b) => {
+    const dx = b.px - a.px, dy = b.py - a.py, t = Math.max(0, Math.min(1, ((mx - a.px) * dx + (my - a.py) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(mx - a.px - t * dx, my - a.py - t * dy);
+  };
+  const nearest = (e) => {
+    const [mx, my] = d3.pointer(e, area);
+    const [best] = ls.map((l) => ({l, r: d3.min(l, (p, i) => toSegment(mx, my, l[Math.max(0, i - 1)], p))})).sort((a, b) => a.r - b.r);
+    return best.r <= 14 ? {tool: best.l[0].d.tool, line: best.l, point: d3.least(best.l, (p) => Math.abs(p.px - mx)).d} : null;
+  };
+  const hover = svg("path", {fill: "none", stroke: css("--text"), "stroke-width": 1.5, "pointer-events": "none"});
+  const area = svg("rect", {x: marginLeft - 10, y: marginTop - 10, width: width - marginLeft - marginRight + 20,
+    height: height - marginTop - marginBottom + 10, fill: "none", "pointer-events": "all", class: "pick"});
+  const leave = () => { hover.removeAttribute("d"); area.style.cursor = ""; hideTip(); };
+  area.addEventListener("mousemove", (e) => {
+    const n = nearest(e);
+    if (!n) return leave();
+    hover.setAttribute("d", `M${n.line.map((p) => `${p.px},${p.py}`).join("L")}`);
+    area.style.cursor = "pointer";
+    showTip(e, tip(n.point));
+  });
+  area.addEventListener("mouseleave", leave);
+  area.addEventListener("click", (e) => { const n = nearest(e); if (n) pick(n.tool); });
+  return svg("g", {}, hover, area);
 };
 // The width for a chart: that of the page, without the column of margin notes.
 function figureWidth(max) {
@@ -765,10 +799,10 @@ function viewTask() {
   const hlSel = h("select", {"aria-label": "Highlight a tool", onchange: (e) => { state.hl = e.target.value; render(); }},
     [...D.tools].sort((a, b) => a.label.localeCompare(b.label, "en", {sensitivity: "base"}))
       .map((t) => h("option", {value: t.id, selected: t.id === hl}, t.label)));
-  // Labelled at the end of its line: every tool that reaches the largest size.
-  const ends = scaleData.filter((d) => d.size === sizes.at(-1) || (d.tool === hl && d.size === d3.max(scaleData.filter((e) => e.tool === hl), (e) => e.size)));
+  const lines = d3.groups(scaleData, (d) => d.tool).map(([, ps]) => ps);
+  const pick = (tool) => { state.hl = tool; render(); };
   const scaling = id === "t00_one" || !scaleData.length ? null : Plot.plot({
-    width: figureWidth(960), height: 560, marginLeft: 60, marginRight: narrow() ? 130 : 175, marginTop: 50, marginBottom: 40,
+    width: figureWidth(960), height: 560, marginLeft: 60, marginRight: narrow() ? 150 : 175, marginTop: 50, marginBottom: 40,
     style: {fontSize: "14px", background: "transparent"},
     x: {type: "log", label: null, ticks: narrow() ? sizes.filter((z, i) => i % 2 === 0) : sizes, tickFormat: fmtRows, tickSize: 4},
     y: {type: "log", label: null, axis: null},
@@ -777,8 +811,8 @@ function viewTask() {
       Plot.line(scaleData.filter((d) => d.tool !== hl), {x: "size", y: "v", z: "tool", stroke: css("--faint"), strokeWidth: 0.9}),
       Plot.line(scaleData.filter((d) => d.tool === hl), {x: "size", y: "v", stroke: css("--text"), strokeWidth: 2}),
       Plot.dot(scaleData.filter((d) => d.tool === hl), {x: "size", y: "v", fill: css("--text"), r: 3.5, stroke: css("--paper"), strokeWidth: 1.5}),
-      endLabels(ends, hl, (tool) => { state.hl = tool; render(); }),
-      Plot.tip(scaleData, Plot.pointer({x: "size", y: "v", maxRadius: 20, title: (d) => `${d.label}: ${m.fmt(d.v)} at ${fmtRows(d.size)} rows`})),
+      endLabels(lines, hl, pick),
+      pickLine(lines, pick, (d) => [h("div", {class: "k"}, d.label), h("div", {}, `${m.fmt(d.v)} at ${fmtRows(d.size)} rows`)]),
     ],
   });
 
@@ -807,9 +841,9 @@ function viewTask() {
       h("figure", {class: "plot"}, chart)), failed ? h("h3", {}, "Not timed") : null, failed),
     scaling ? h("div", {class: "card"}, h("h2", {}, `How ${m.term} grows with the number of rows`),
       h("div", {class: "aside"}, h("div", {class: "notes-col"},
-        h("p", {class: "note"}, `${m.label} against the number of rows, both on a log scale. One line per tool; names are at the right for tools that reach ${fmtRows(sizes.at(-1))} rows. `,
-          "Hover over a line that stops earlier for its name."),
-        h("p", {class: "note"}, "Highlight ", hlSel, ", or click on a name.")),
+        h("p", {class: "note"}, `${m.label} against the number of rows, both on a log scale. One line per tool, with its name at the right.`,
+          lines.some((ps) => ps.at(-1).size < sizes.at(-1)) ? " A dotted line leads to the name of a tool that has no result at the larger sizes." : ""),
+        h("p", {class: "note"}, "Highlight ", hlSel, ", or click on a line or a name.")),
       h("figure", {class: "plot"}, scaling))) : null,
     h("div", {class: "card"}, h("h2", {}, "The command, for every tool"),
       h("p", {class: "muted"}, "Exactly what was timed (paths shortened). Implementations are idiomatic: what the tool's documentation would suggest."),
