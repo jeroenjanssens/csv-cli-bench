@@ -5,7 +5,7 @@ by [Jeroen Janssens](https://jeroenjanssens.com).
 
 <!-- summary:start -->
 34 tools, 32 tasks, from 100 to 100M rows. Every answer is validated before it is timed.
-Measured on an Intel Core i9-14900K, Ubuntu 26.04.1 LTS.
+Measured on an Intel Core i9-14900K, Ubuntu 26.04.1 LTS, last updated on 31 December 2026.
 <!-- summary:end -->
 
 **See the results at <https://csv-cli-bench.jeroenjanssens.com>.**

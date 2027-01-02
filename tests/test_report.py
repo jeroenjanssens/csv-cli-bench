@@ -11,7 +11,7 @@ import pytest
 from report import figures, readme
 from report.data import ROOT
 from report.site import SITE, build, default_run, index_html
-from report.text import correctness
+from report.text import correctness, fmt_date, measured
 
 FIX = "is out of date: run `just report` and commit the result"
 
@@ -79,3 +79,8 @@ def test_correctness_text_counts_every_pair_once():
 def test_correctness_text_without_failures():
     text = text_of({"cells": [cell("a", "t", 100, "ok")], "messy": [{"tool": "a", "quirk": "bom", "status": "ok"}]})
     assert "None gives a wrong answer." in text and "run out of" not in text and "All 1 tools" in text
+
+
+def test_date_is_that_of_the_newest_part():
+    meta = {"started": "2026-12-07T21:43:25+00:00", "merged": [{"from": "20270102T025907Z"}, {"from": "20261209T032728Z"}]}
+    assert [fmt_date(d) for d in measured(meta)] == ["7 December 2026", "2 January 2027"]

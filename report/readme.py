@@ -20,7 +20,7 @@ README = ROOT / "README.md"
 
 def render(text: str, data: dict) -> str:
     """The README with its summary up to date."""
-    block = f"<!-- summary:start -->\n{''.join(data['text']['summary'])}\nMeasured on an {data['machine']['label']}.\n<!-- summary:end -->"
+    block = f"<!-- summary:start -->\n{''.join(data['text']['summary'])}\nMeasured on an {data['machine']['label']}, last updated on {data['text']['date']}.\n<!-- summary:end -->"
     text, n = re.subn(r"<!-- summary:start -->.*?<!-- summary:end -->", lambda _: block, text, flags=re.S)
     if n != 1:
         sys.exit(f"README.md needs exactly one <!-- summary:start --> ... <!-- summary:end -->, and has {n}")

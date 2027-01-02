@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter, defaultdict
+from datetime import date
 
 BAD = ("wrong", "error", "timeout", "oom")
 WORDS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
@@ -128,5 +129,21 @@ def correctness(data: dict) -> dict:
     return {"title": "Wrong answers are rare" if len(wrong) <= len(pairs) / 50 else "Correctness", "paragraphs": paragraphs}
 
 
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+
+
+def fmt_date(d: date) -> str:
+    return f"{d.day} {MONTHS[d.month - 1]} {d.year}"
+
+
+def measured(meta: dict) -> tuple[date, date]:
+    """The days (UTC) on which the first and the last part of the published measurements started."""
+    first = date.fromisoformat(meta["started"][:10])
+    days = [first] + [date.fromisoformat(m["from"][:8]) for m in meta["merged"]]
+    return min(days), max(days)
+
+
 def texts(data: dict) -> dict:
-    return {"summary": summary(data), "correctness": correctness(data)}
+    first, last = measured(data["meta"])
+    return {"summary": summary(data), "correctness": correctness(data), "date": fmt_date(last),
+            "period": fmt_date(last) if first == last else f"{fmt_date(first)} to {fmt_date(last)}"}
