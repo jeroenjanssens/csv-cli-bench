@@ -40,6 +40,8 @@ from report.text import texts
 
 SITE = ROOT / "site"
 RUNS_FILE = ROOT / "report" / "site-runs.txt"
+# The number of rows that the site opens with, and that the ranking in the README shows (the largest size if a run lacks it).
+DEFAULT_SIZE = 1_000_000
 
 KIND = {
     # SQL engine: the tool runs the query itself. SQL front end: it hands the query to an embedded engine
@@ -290,7 +292,7 @@ def runs_csv(run: Path) -> pl.DataFrame:
 def default_run() -> dict:
     """The data of the run that the site opens with, as published."""
     index = json.loads((SITE / "data.json").read_text())
-    return {**json.loads((SITE / index["runs"][0]["file"]).read_text()), "tasks": index["tasks"]}
+    return {**json.loads((SITE / index["runs"][0]["file"]).read_text()), "tasks": index["tasks"], "default_size": index["default_size"]}
 
 
 def index_html() -> str:
@@ -357,7 +359,7 @@ def main(argv: list[str]) -> int:
     for d in sorted((SITE / "runs").rglob("*"), key=lambda p: -len(p.parts)):
         if d.is_dir() and not any(d.iterdir()):
             d.rmdir()
-    (SITE / "data.json").write_text(json.dumps({"runs": index, "tasks": tasks}, separators=(",", ":"), allow_nan=False))
+    (SITE / "data.json").write_text(json.dumps({"runs": index, "tasks": tasks, "default_size": DEFAULT_SIZE}, separators=(",", ":"), allow_nan=False))
     update_index()
     print(f"wrote site/data.json ({len(index)} machines)", file=sys.stderr)
     return 0

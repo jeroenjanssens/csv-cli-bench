@@ -104,7 +104,7 @@ def tool_axis(order: list[str], top: float = 0.6, bottom: float = 0.6) -> tuple[
 # ---- 1. The ranking: every task of every tool, and which tasks are solved ---------------------
 def ranking(data: dict, mode: str) -> ggplot:
     ink, cells = INK[mode], frame(data)
-    size = largest_size(cells)
+    size = data["default_size"] if data["default_size"] in sizes_of(data) else largest_size(cells)
     gm, order, tasks = scores(cells, size), ranking_order(cells, size), data_tasks(data)
     rows, scale = tool_axis(order, top=2.4)
     here = at(cells, size).join(rows, on="tool")
@@ -322,7 +322,7 @@ def figures(data: dict, mode: str) -> dict[str, ggplot]:
 
 def inputs(data: dict) -> str:
     """A hash of everything the figures are made from: the data, the site's colors and font, and this code."""
-    digest = hashlib.sha256(json.dumps([{k: data[k] for k in ("machine", "tasks", "cells", "messy")}, INK], sort_keys=True).encode())
+    digest = hashlib.sha256(json.dumps([{k: data[k] for k in ("machine", "tasks", "cells", "messy", "default_size")}, INK], sort_keys=True).encode())
     for path in [*(ROOT / "report" / f for f in ("figures.py", "style.py", "text.py")), *sorted((ROOT / "site" / "vendor").glob("*.woff"))]:
         digest.update(path.read_bytes())
     return digest.hexdigest() + "\n"

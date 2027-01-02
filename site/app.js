@@ -117,7 +117,7 @@ async function loadRun() {
   tasksById = new Map(D.tasks.map((t) => [t.id, t]));
   sizes = [...new Set(D.cells.filter((c) => c.task !== "t00_one").map((c) => c.size))].sort((a, b) => a - b);
   dataTasks = D.tasks.filter((t) => t.id !== "t00_one");
-  if (!sizes.includes(state.size)) state.size = sizes.at(-1);
+  if (!sizes.includes(state.size)) state.size = sizes.includes(INDEX.default_size) ? INDEX.default_size : sizes.at(-1);
   if (state.kinds) state.kinds = new Set([...state.kinds].filter((k) => D.tools.some((t) => t.kind === k)));
   if (state.kinds && !state.kinds.size) state.kinds = null;
 }
