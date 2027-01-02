@@ -223,6 +223,13 @@ function showTip(evt, nodes) {
 }
 const hideTip = () => { tip.hidden = true; };
 
+// ---- text shared with the README -----------------------------------------------------------
+// Computed by report/text.py, with links as {tool}, {task} or {view, text}.
+const richText = (parts) => parts.map((p) => typeof p === "string" ? p
+  : p.tool ? h("a", {href: link("tool", p.tool)}, toolsById.get(p.tool)?.label ?? p.tool)
+  : p.task ? h("a", {href: link("task", p.task)}, tasksById.get(p.task)?.short ?? p.task)
+  : h("a", {href: link(p.view)}, p.text));
+
 // ---- why a cell failed ------------------------------------------------------------------
 // What is behind the wrong answers and errors, from the tools' notes. The rest (out of memory, too slow) explains itself.
 const SQ_JOIN = "sq looks for a table (data_2) that doesn't exist when it joins two CSV sources: a bug in this version";
@@ -598,8 +605,7 @@ function viewOverview() {
   chips.scrollLeft = x;
   show(
     h("header", {class: "title"}, h("h1", {}, "Command-line tools for CSV, benchmarked"),
-    h("p", {class: "lede"}, `${D.tools.length} tools, ${dataTasks.length + 1} tasks, from ${fmtRows(sizes[0])} to ${fmtRows(sizes.at(-1))} rows. `,
-      `Every answer is validated before it is timed. Showing ${m.term} at ${fmtRows(state.size)} rows, `,
+    h("p", {class: "lede"}, richText(D.text.summary), ` Showing ${m.term} at ${fmtRows(state.size)} rows, `,
       state.mode === "multi" ? "default threads. " : "one thread. ",
       `Use the filters above to choose another ${INDEX.runs.length > 1 ? "machine, " : ""}number of rows, thread setting or metric, or to show only some of the tools.`)),
     h("div", {class: "card"},
@@ -1312,29 +1318,9 @@ function viewConclusions() {
   if (fams.length) out.push(card(`Within families, at ${fmtRows(L)} rows`, ...fams));
 
   // 10. Correctness
-  const bad = d3.groups(D.cells.filter((c) => BAD.has(c.status)), (c) => c.tool, (c) => c.task)
-    .flatMap(([tool, ts]) => ts.map(([task, cs]) => ({tool, task, c: cs.sort((a, b) => a.size - b.size)[0]})));
   const mq = d3.group(D.messy, (x) => x.tool);
-  const allOk = [...mq].filter(([, rows]) => !rows.some((r) => BAD.has(r.status))).map(([id]) => id);
   const failing = [...mq].filter(([, rows]) => rows.some((r) => BAD.has(r.status)));
-  const withCmd = D.tools.reduce((n, t) => n + (t.tasks || []).length, 0);
-  const byStatus = (st) => bad.filter((b) => b.c.status === st);
-  const pairs_ = (bs) => list(bs.map((b) => [tl(b.tool), " (", kl(b.task), `, from ${fmtRows(b.c.size)})`]));
-  const errs = d3.groups(byStatus("error"), (b) => b.tool);
-  out.push(card("Correctness",
-    bad.length ? [
-      p(`Of ${withCmd} tool-task pairs with a command, ${withCmd - bad.length} give the right answer at every size measured. `,
-        `A wrong answer, a timeout or an error at one size means the larger sizes are not attempted.`),
-      byStatus("wrong").length ? p(h("strong", {}, "Wrong answers: "), pairs_(byStatus("wrong")), ". The tools' notes say what goes wrong.") : null,
-      byStatus("timeout").length ? p(h("strong", {}, "Over the time limit: "), pairs_(byStatus("timeout")), ".") : null,
-      byStatus("oom").length ? p(h("strong", {}, "Out of memory: "), pairs_(byStatus("oom")), ".") : null,
-      errs.length ? [p(h("strong", {}, "Errors"), " (the command failed), per tool, with the first message:"),
-        table(["Tool", "Tasks", "From", "Message"], errs.map(([id, bs]) => [tl(id), `${bs.length}`, fmtRows(d3.min(bs, (b) => b.c.size)),
-          h("span", {class: "muted message"}, (bs[0].c.detail || "").replace(/\s+/g, " ").replace(/ Use the '-i'.*$/, "").slice(0, 160))]))] : null,
-    ] : p("Every supported task gives the right answer at every size measured."),
-    mq.size ? p(`On the messy files (quoted commas, embedded newlines, escaped quotes and other real-world quirks), ${allOk.length} of ${mq.size} tools answer every supported task correctly. `,
-      failing.length ? [`These don't, with the quirks they fail on: `, list(failing.map(([id, rows]) => [tl(id), ` (${[...new Set(rows.filter((r) => BAD.has(r.status)).map((r) => r.quirk.replaceAll("_", " ")))].join(", ")})`])), `. `,
-        h("a", {href: link("correctness")}, "The correctness page"), ` shows each case.`] : "") : null));
+  out.push(card(D.text.correctness.title, D.text.correctness.paragraphs.map((x) => p(richText(x)))));
 
   // 11. What to take away
   const half = Math.ceil(dataTasks.length / 2);

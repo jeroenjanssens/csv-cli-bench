@@ -61,10 +61,11 @@ bench *args:
 collect dir:
     {{run}} {{image}} python -m bench.collect "$1"
 
-# Figures (report/figures), the README table and the site's data, from the latest run (or DIR)
+# The site's data, and from that the figures and the README, for the runs in report/site-runs.txt (or DIR); CI checks that they are current
 report *dir:
-    uv run --group report python -m report.figures {{dir}}
     uv run --group report python -m report.site {{dir}}
+    uv run --group report python -m report.figures
+    uv run --group report python -m report.readme
 
 # The results site (site/): build its data and serve it at http://localhost:8000
 serve: report

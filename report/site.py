@@ -36,6 +36,7 @@ import polars as pl
 from report.data import RENAMED, ROOT, hidden_tools, latest_run, load_machine, load_messy, messy_for, renamed, run_in_repo
 from bench.run import load_tool
 from report.style import TOOL_LABEL, TOOL_ORDER
+from report.text import texts
 
 SITE = ROOT / "site"
 RUNS_FILE = ROOT / "report" / "site-runs.txt"
@@ -109,6 +110,12 @@ def short_version(full: str) -> str:
     return m.group(0) if m else (full or "").split("\n")[0][:30]
 
 
+def timed_version(pin: str | None, reported: str) -> str:
+    """The version that was timed: as pinned, unless the tool reported another one (a newer pin than this run)."""
+    found = short_version(reported)
+    return pin if pin and (pin in (reported or "") or not re.search(r"\d", found)) else found
+
+
 def interface_of(spec: dict, command: str | None) -> str | None:
     """How a cell talks to its tool: the tool's interface, or SQL when the command uses its SQL subcommand."""
     sql = spec.get("sql")
@@ -173,7 +180,7 @@ def build(run: Path) -> dict:
         if df is not None and len(df):
             wall = df["time_wall_clock"].to_list()
             lo, hi, exact = median_ci(wall)
-            q = df.select(pl.col("time_wall_clock").quantile(q).alias(str(q)) for q in (0.25, 0.5, 0.75)).row(0)
+            q = df.select(pl.col("time_wall_clock").quantile(q, interpolation="linear").alias(str(q)) for q in (0.25, 0.5, 0.75)).row(0)
             rec.update(
                 n=len(wall), rounds=df["round"].n_unique(),
                 median=q[1], q1=q[0], q3=q[2], ci_lo=lo, ci_hi=hi, ci_exact=exact,
@@ -193,14 +200,14 @@ def build(run: Path) -> dict:
             "interface": spec.get("interface"), "sql": spec.get("sql"),
             # Every task the tool has a command for (with its base): a missing cell is then "not measured yet".
             "tasks": sorted(load_tool(tool_dir / f"{t}.toml").get("tasks", {})),
-            "version": pins.get(t) or short_version(env.get("tools", {}).get(t, "")),
+            "version": timed_version(pins.get(t), env.get("tools", {}).get(t, "")),
             "version_output": env.get("tools", {}).get(t, ""), "multithreaded": spec.get("multithreaded", False),
             "notes": tool_notes(tool_dir / f"{t}.toml"), "known_wrong": spec.get("known_wrong", []),
         })
 
     for t in tools:  # a pin the tool doesn't confirm is worth knowing about
-        if t["version"] not in (t["version_output"] or ""):
-            print(f"warning: {t['id']} is pinned at {t['version']}, but reports {t['version_output']!r}", file=sys.stderr)
+        if (pins.get(t["id"]) or "") not in (t["version_output"] or ""):
+            print(f"warning: {t['id']} is pinned at {pins[t['id']]}, but reports {t['version_output']!r}", file=sys.stderr)
 
     spec = load_machine(run)
     messy_dir = messy_for(run, spec)
@@ -212,7 +219,7 @@ def build(run: Path) -> dict:
         quirks = {r["quirk"]: r["description"] for r in messy}
 
     args = env.get("args", {})
-    return {
+    data = {
         "meta": {
             "run": str(run.relative_to(ROOT)),
             # Whether the run's files are in the repository: the site only links to them then.
@@ -241,6 +248,7 @@ def build(run: Path) -> dict:
         "messy": messy,
         "quirks": quirks,
     }
+    return {**data, "text": texts(data)}
 
 
 THREADS = {"multi": "default", "single": "one"}
@@ -279,13 +287,27 @@ def runs_csv(run: Path) -> pl.DataFrame:
     ).sort("task", "rows", "threads", "tool", "round", "run")
 
 
-def version_assets() -> None:
-    """Point index.html at style.css and app.js with a hash of their contents, so browsers fetch them again when they change."""
+def default_run() -> dict:
+    """The data of the run that the site opens with, as published."""
+    index = json.loads((SITE / "data.json").read_text())
+    return {**json.loads((SITE / index["runs"][0]["file"]).read_text()), "tasks": index["tasks"]}
+
+
+def index_html() -> str:
+    """index.html with the numbers of the default run in its descriptions, and with a hash of the contents of style.css
+    and app.js in their addresses, so browsers fetch them again when they change."""
     html = (SITE / "index.html").read_text()
+    data = default_run()
+    html = re.sub(r"\d+ command-line tools", f"{len(data['tools'])} command-line tools", html)
+    html = re.sub(r"\d+ tasks", f"{len({c['task'] for c in data['cells']})} tasks", html)
     for name in ("style.css", "app.js"):
         digest = hashlib.sha256((SITE / name).read_bytes()).hexdigest()[:10]
         html = re.sub(rf'"{re.escape(name)}(\?v=[0-9a-f]+)?"', f'"{name}?v={digest}"', html)
-    (SITE / "index.html").write_text(html)
+    return html
+
+
+def update_index() -> None:
+    (SITE / "index.html").write_text(index_html())
 
 
 def published_runs(argv: list[str]) -> list[Path]:
@@ -336,7 +358,7 @@ def main(argv: list[str]) -> int:
         if d.is_dir() and not any(d.iterdir()):
             d.rmdir()
     (SITE / "data.json").write_text(json.dumps({"runs": index, "tasks": tasks}, separators=(",", ":"), allow_nan=False))
-    version_assets()
+    update_index()
     print(f"wrote site/data.json ({len(index)} machines)", file=sys.stderr)
     return 0
 
