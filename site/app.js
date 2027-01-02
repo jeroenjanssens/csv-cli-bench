@@ -1423,7 +1423,7 @@ async function main() {
     readHash();
     await loadRun();
     render();
-    if (v !== state.view) scrollTo(0, 0);
+    if (v !== state.view || (state.view === "about" && !state.arg)) scrollTo(0, 0);
     toCard();
   });
   themeToggle();
