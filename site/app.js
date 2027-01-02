@@ -223,7 +223,7 @@ function showTip(evt, nodes) {
 }
 const hideTip = () => { tip.hidden = true; };
 
-// ---- text shared with the README -----------------------------------------------------------
+// ---- text computed from the results --------------------------------------------------------
 // Computed by report/text.py, with links as {tool}, {task} or {view, text}.
 const richText = (parts) => parts.map((p) => typeof p === "string" ? p
   : p.tool ? h("a", {href: link("tool", p.tool)}, toolsById.get(p.tool)?.label ?? p.tool)

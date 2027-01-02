@@ -1,8 +1,8 @@
-"""Text that the site and the README share, computed from the site's data.
+"""Text about the results, computed from the site's data.
 
-report/site.py puts it in the data of each run, where site/app.js shows it, and
-report/readme.py writes the same into README.md. So there is one place to
-change a sentence, and its numbers can't differ between the two.
+report/site.py puts it in the data of each run, where site/app.js shows it.
+report/readme.py writes the same summary into README.md, so its numbers can't
+differ from the site's.
 
 A text is a list of parts: strings, and links as {"tool": id}, {"task": id} or
 {"view": name, "text": words}.

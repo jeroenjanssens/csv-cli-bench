@@ -25,7 +25,7 @@ HIDDEN_FILE = ROOT / "report" / "site-hidden-tools.txt"
 
 
 def hidden_tools() -> set[str]:
-    """Tools the site, the figures and the README table leave out for now (report/site-hidden-tools.txt)."""
+    """Tools the site and the figures leave out for now (report/site-hidden-tools.txt)."""
     if not HIDDEN_FILE.exists():
         return set()
     return {l.split("#")[0].strip() for l in HIDDEN_FILE.read_text().splitlines()} - {""}
