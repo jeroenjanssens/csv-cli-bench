@@ -165,7 +165,7 @@ reference_sql = "SELECT DISTINCT name FROM data"
 short = "Join, small"
 title = "Join with a small lookup table"
 group = "compute"
-description = "Inner join with {{lookup_small}} (1,000 keys) on key. Columns: id, key, label."
+description = "Inner join with a second file, lookup_small.csv (1,000 keys), on key. Columns: id, key, label."
 ordered = false
 reference_sql = "SELECT d.id, d.key, l.label FROM data d JOIN lookup_small l ON d.key = l.key"
 
@@ -173,7 +173,7 @@ reference_sql = "SELECT d.id, d.key, l.label FROM data d JOIN lookup_small l ON 
 short = "Join, large"
 title = "Join with a large table"
 group = "compute"
-description = "Inner join with {{keys}} (N/20 keys: every even key) on key. Columns: id, key, weight."
+description = "Inner join with a second file, keys_<n>.csv (n/20 keys: every even key), on key. Columns: id, key, weight."
 ordered = false
 reference_sql = "SELECT d.id, d.key, k.weight FROM data d JOIN keys k ON d.key = k.key"
 

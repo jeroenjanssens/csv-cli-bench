@@ -84,3 +84,8 @@ def test_correctness_text_without_failures():
 def test_date_is_that_of_the_newest_part():
     meta = {"started": "2026-12-07T21:43:25+00:00", "merged": [{"from": "20270102T025907Z"}, {"from": "20261209T032728Z"}]}
     assert [fmt_date(d) for d in measured(meta)] == ["7 December 2026", "2 January 2027"]
+
+
+def test_no_placeholders_in_the_task_texts(data):
+    for t in data["tasks"]:
+        assert "{{" not in t["title"] + t["short"] + t["description"] + t["reference_sql"], t["id"]
