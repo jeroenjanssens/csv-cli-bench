@@ -420,8 +420,13 @@ function renderScenario() {
   const msel = $("#machine"), sel = $("#size");
   if (!msel.options.length) {
     for (const r of INDEX.runs) msel.append(h("option", {value: r.machine}, r.label));
-    msel.disabled = INDEX.runs.length < 2;
-    msel.addEventListener("change", () => { state.machine = msel.value; location.hash = link(state.view, state.arg); });
+    msel.append(h("option", {value: "add"}, "Add your own timings…"));
+    msel.addEventListener("change", () => {
+      if (msel.value !== "add") { state.machine = msel.value; location.hash = link(state.view, state.arg); return; }
+      msel.value = state.machine;  // not a machine, but the way to the instructions
+      if (state.view === "about" && state.arg === "reproduce") toCard();
+      else location.hash = link("about", "reproduce");
+    });
     sel.addEventListener("change", () => { state.size = +sel.value; location.hash = link(state.view, state.arg); });
     for (const name of ["mode", "metric"]) {
       document.querySelectorAll(`input[name=${name}]`).forEach((el) =>
@@ -1079,6 +1084,26 @@ function faqCard() {
       h("summary", {}, q), ps.filter(Boolean).map((p) => h("p", {}, p)))));
 }
 
+// How to run it, and how to get the timings of another machine on this site.
+function reproduceCard(m) {
+  const code = (x) => h("code", {}, x);
+  return h("div", {class: "card", id: "reproduce"}, h("h2", {}, "Reproduce it, or add your own timings"),
+    h("p", {}, "Everything runs in one container image, with every tool pinned. You need Docker or Podman, and ",
+      h("a", {href: "https://just.systems"}, "just"), ":"),
+    h("pre", {class: "sql"}, "git clone https://github.com/jeroenjanssens/csv-cli-bench\ncd csv-cli-bench\n" +
+      "just quick   # a first try: up to 100K rows, one round\njust all     # everything, up to 100M rows"),
+    h("p", {}, code("just all"), " can take days, and the largest file alone is about 10 GB. To stop earlier, choose the sizes yourself: ",
+      h("a", {href: `${m.repo}/blob/main/CONTRIBUTING.md`}, "all commands"), ". For reliable timings, close other programs and, on Linux, set the CPU governor to ",
+      code("performance"), "."),
+    h("h3", {}, "Add your machine to this site"),
+    h("ol", {},
+      h("li", {}, "Your results are in ", code("results/<you>/<machine>/<time>/"), ". Add that path as a new line at the end of ", code("report/site-runs.txt"), "."),
+      h("li", {}, "Run ", code("just serve"), " (this needs ", h("a", {href: "https://docs.astral.sh/uv/"}, "uv"), ") and choose your machine in the menu at the top of ", code("http://localhost:8000"), "."),
+      h("li", {}, "Commit everything, and open a pull request on ", h("a", {href: m.repo}, "GitHub"), ".")),
+    h("p", {}, "The results describe your hardware and system, and include your GitHub name, but no hostname or serial number. To leave out your name, set ",
+      code("BENCH_GITHUB=anonymous"), " before you start."));
+}
+
 // The files of the chosen machine's run, and what their columns mean.
 function dataCard() {
   const e = D.entry, runs = d3.sum(D.cells, (c) => c.n || 0), code = (s) => h("code", {}, s);
@@ -1125,11 +1150,7 @@ function viewAbout() {
     faqCard(),
     runsCard(m),
     machineCard(D.machine, m),
-    h("div", {class: "card"}, h("h2", {}, "Reproduce it"),
-      h("p", {}, "Everything runs in one container image with every tool pinned. With Docker (or Podman) and ", h("code", {}, "just"), ":"),
-      h("pre", {class: "sql"}, "git clone https://github.com/jeroenjanssens/csv-cli-bench\ncd csv-cli-bench\njust validate   # check every command on small data, in minutes\njust all        # everything: build, generate, validate, time, report"),
-      h("p", {}, "The raw data behind this page: ", h("a", {href: D.entry.file}, D.entry.file), ", and every run in ",
-        m.run_in_repo ? h("a", {href: `${m.repo}/tree/main/${m.run}`}, m.run) : `${m.run} (in the repository once the run is complete)`, ".")),
+    reproduceCard(m),
     h("div", {class: "card"}, h("h2", {}, "Caveats"), h("ul", {},
       toolsById.has("quixote") ? h("li", {}, "The author of this benchmark also works on one of the tools. The Quixote here is ",
         h("a", {href: "https://github.com/jeroenjanssens/quixote/tree/feature/csv-cli"}, "the author's fork"), " of ",
@@ -1391,15 +1412,15 @@ async function main() {
     await loadRun();
     render();
     if (v !== state.view) scrollTo(0, 0);
-    toFaq();
+    toCard();
   });
   themeToggle();
   stickyScenario();
-  toFaq();
+  toCard();
 }
-// #/about/faq and #/about/data: scroll to that card, below the sticky bars.
-function toFaq() {
-  if (state.view !== "about" || !["faq", "data"].includes(state.arg)) return;
+// #/about/faq, #/about/data and #/about/reproduce: scroll to that card, below the sticky bars.
+function toCard() {
+  if (state.view !== "about" || !["faq", "data", "reproduce"].includes(state.arg)) return;
   const el = $(`#${state.arg}`), bar = $(".scenario");
   if (el) scrollTo(0, el.getBoundingClientRect().top + scrollY - bar.getBoundingClientRect().bottom - 12);
 }
