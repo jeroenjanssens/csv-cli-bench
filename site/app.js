@@ -1377,6 +1377,20 @@ function render() {
   ({overview: viewOverview, task: viewTask, tool: viewTool, correctness: viewCorrectness, conclusions: viewConclusions, about: viewAbout})[state.view]();
 }
 
+// Light or dark: as the system, until the reader chooses; the choice is kept in this browser.
+function themeToggle() {
+  const root = document.documentElement, button = $("#theme");
+  const set = (theme) => { root.dataset.theme = theme; button.textContent = theme === "dark" ? "Light mode" : "Dark mode"; };
+  const saved = () => { try { return localStorage.getItem("theme"); } catch { return null; } };
+  set(root.dataset.theme);
+  button.addEventListener("click", () => {
+    set(root.dataset.theme === "dark" ? "light" : "dark");
+    try { localStorage.setItem("theme", root.dataset.theme); } catch { /* then only for this visit */ }
+    render();
+  });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => { if (!saved()) { set(e.matches ? "dark" : "light"); render(); } });
+}
+
 async function main() {
   INDEX = await (await fetch("data.json", {cache: "no-cache"})).json();
   readHash();
@@ -1390,7 +1404,7 @@ async function main() {
     if (v !== state.view) scrollTo(0, 0);
     toFaq();
   });
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+  themeToggle();
   stickyScenario();
   toFaq();
 }

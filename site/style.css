@@ -20,18 +20,17 @@
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --pad: clamp(1rem, 4vw, 3.5rem);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --paper: #17140f;
-    --text: #ebe4d4;
-    --text-2: #a69b86;
-    --rule: #4a4335;
-    --hair: #2e2920;
-    --faint: #6f6652;
-    --bad: #ec8573;
-    --ramp: #2a2318, #493822, #6e5130, #977144, #c19a66, #e8cfa3;
-  }
+/* index.html sets data-theme: the reader's choice, or else the system's. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #17140f;
+  --text: #ebe4d4;
+  --text-2: #a69b86;
+  --rule: #4a4335;
+  --hair: #2e2920;
+  --faint: #6f6652;
+  --bad: #ec8573;
+  --ramp: #2a2318, #493822, #6e5130, #977144, #c19a66, #e8cfa3;
 }
 
 * { box-sizing: border-box; }
@@ -55,8 +54,9 @@ small, .muted { color: var(--text-2); }
 .top { display: flex; align-items: baseline; gap: 2rem; padding: .8rem var(--pad) .35rem; background: var(--paper); position: sticky; top: 0; z-index: 5; }
 .brand { font-size: 1.2rem; }
 .top nav { display: flex; gap: 1.4rem; flex: 1; }
-.top nav a, .repo { color: var(--text-2); font-style: italic; }
-.top nav a:hover, .repo:hover { color: var(--text); text-decoration-color: transparent; }
+#theme { font: inherit; padding: 0; border: 0; background: none; cursor: pointer; white-space: nowrap; }
+.top nav a, .repo, #theme { color: var(--text-2); font-style: italic; }
+.top nav a:hover, .repo:hover, #theme:hover { color: var(--text); text-decoration-color: transparent; }
 .top nav a.active { color: var(--text); text-decoration-color: currentColor; text-underline-offset: .3em; }
 
 .banner { margin: 1rem var(--pad) 0; padding: .5rem 0; border-block: 1px solid var(--rule); }
@@ -237,7 +237,7 @@ footer p { max-width: 80ch; }
   /* Two compact lines for the header, and a compact scenario bar: both stick. */
   .top { flex-wrap: wrap; gap: 0 1rem; padding-top: .45rem; }
   .top nav { order: 3; flex-basis: 100%; overflow-x: auto; gap: .9rem; padding-bottom: .3rem; }
-  .repo { margin-left: auto; }
+  #theme { margin-left: auto; }
   .scenario { gap: .2rem 1.1rem; font-size: .88rem; }
   .scenario label { min-width: 0; }
   #machine { max-width: calc(100vw - 8rem); }
