@@ -212,12 +212,12 @@ const usesSql = (t) => !!t.sql && D.cells.some((c) => c.tool === t.id && c.comma
 const toolInterface = (t) => usesSql(t) ? `${t.interface}, and SQL (${t.sql.engine}) through ${t.sql.command.split(" ").filter((w) => !w.startsWith("-")).slice(0, 2).join(" ")}` : t.interface;
 
 // ---- tooltip ---------------------------------------------------------------------------
-function showTip(evt, nodes) {
+function showTip(evt, nodes, left = false) {  // left: of the pointer, where there is room
   tip.replaceChildren(...nodes);
   tip.hidden = false;
   const pad = 14, r = tip.getBoundingClientRect();
   let x = evt.clientX + pad, y = evt.clientY + pad;
-  if (x + r.width > innerWidth) x = evt.clientX - r.width - pad;
+  if (x + r.width > innerWidth || (left && evt.clientX - r.width - pad > 0)) x = evt.clientX - r.width - pad;
   if (y + r.height > innerHeight) y = evt.clientY - r.height - pad;
   tip.style.left = `${x}px`; tip.style.top = `${y}px`;
 }
@@ -518,7 +518,8 @@ const rangeLine = (lo, hi) => (index, {x}, values, {height, marginBottom}) =>
   svg("line", {x1: x(lo), x2: x(hi), y1: height - marginBottom, y2: height - marginBottom, stroke: css("--text-2")});
 // Names to the right of the lines, moved apart where they would overlap. A click highlights the tool. The name of a
 // line that stops earlier (its tool failed at the next size) is where the line was heading, with a dotted line to it.
-const endLabels = (lines, hl, pick) => (index, {x, y}, values, {width, height, marginTop, marginRight, marginBottom}) => {
+// `names` gets the elements of every tool, for pickLine.
+const endLabels = (lines, hl, pick, names) => (index, {x, y}, values, {width, height, marginTop, marginRight, marginBottom}) => {
   const right = width - marginRight, gap = 12.5;
   const ds = lines.map((ps) => {
     const d = ps.at(-1), before = ps.at(-2), x0 = x(d.size), yEnd = y(d.v), early = x0 < right - 1;
@@ -539,12 +540,15 @@ const endLabels = (lines, hl, pick) => (index, {x, y}, values, {width, height, m
     const on = d.tool === hl, ink = css(on ? "--text" : "--text-2");
     const text = svg("text", {x: right + 24, y: d.y, dy: ".32em", "text-anchor": "start", "font-size": 13, fill: ink, "font-weight": on ? 700 : 400, style: "cursor:pointer"}, d.label);
     text.addEventListener("click", () => pick(d.tool));
-    return [svg("path", {d: `M${d.x0 + 5},${d.yEnd}L${right + 20},${d.y}`, stroke: css(on ? "--text" : d.early ? "--faint" : "--rule"),
-      "stroke-dasharray": d.early ? "1.5,3" : "none", fill: "none"}), text];
+    const leader = svg("path", {d: `M${d.x0 + 5},${d.yEnd}L${right + 20},${d.y}`, stroke: css(on ? "--text" : d.early ? "--faint" : "--rule"),
+      "stroke-dasharray": d.early ? "1.5,3" : "none", fill: "none"});
+    names.set(d.tool, {text, leader});
+    return [leader, text];
   }));
 };
-// The line nearest to the pointer: darker, with its name and the value at the nearest size. A click highlights its tool.
-const pickLine = (lines, pick, tip) => (index, {x, y}, values, {width, height, marginTop, marginRight, marginBottom, marginLeft}) => {
+// The line nearest to the pointer: darker, as is its name, with the value at the nearest size. A click highlights its tool.
+// The pointer on a name does the same for its line.
+const pickLine = (lines, pick, tip, names) => (index, {x, y}, values, {width, height, marginTop, marginRight, marginBottom, marginLeft}) => {
   const ls = lines.map((ps) => ps.map((d) => ({d, px: x(d.size), py: y(d.v)})));
   const toSegment = (mx, my, a, b) => {
     const dx = b.px - a.px, dy = b.py - a.py, t = Math.max(0, Math.min(1, ((mx - a.px) * dx + (my - a.py) * dy) / (dx * dx + dy * dy || 1)));
@@ -558,13 +562,34 @@ const pickLine = (lines, pick, tip) => (index, {x, y}, values, {width, height, m
   const hover = svg("path", {fill: "none", stroke: css("--text"), "stroke-width": 1.5, "pointer-events": "none"});
   const area = svg("rect", {x: marginLeft - 10, y: marginTop - 10, width: width - marginLeft - marginRight + 20,
     height: height - marginTop - marginBottom + 10, fill: "none", "pointer-events": "all", class: "pick"});
-  const leave = () => { hover.removeAttribute("d"); area.style.cursor = ""; hideTip(); };
+  const ink = {stroke: css("--text"), fill: css("--text"), fontWeight: 700};
+  let lit = null;
+  const light = (line) => {
+    const tool = line?.[0].d.tool ?? null;
+    if (tool === lit) return;
+    const set = (id, on) => {
+      const {text, leader} = names.get(id);
+      Object.assign(text.style, {fill: on ? ink.fill : "", fontWeight: on ? ink.fontWeight : ""});
+      leader.style.stroke = on ? ink.stroke : "";
+    };
+    if (lit) set(lit, false);
+    if (tool) set(tool, true);
+    lit = tool;
+    if (line) hover.setAttribute("d", `M${line.map((p) => `${p.px},${p.py}`).join("L")}`);
+    else hover.removeAttribute("d");
+  };
+  for (const l of ls) {
+    const {text} = names.get(l[0].d.tool);
+    text.addEventListener("mouseenter", () => light(l));
+    text.addEventListener("mouseleave", () => light(null));
+  }
+  const leave = () => { light(null); area.style.cursor = ""; hideTip(); };
   area.addEventListener("mousemove", (e) => {
     const n = nearest(e);
     if (!n) return leave();
-    hover.setAttribute("d", `M${n.line.map((p) => `${p.px},${p.py}`).join("L")}`);
+    light(n.line);
     area.style.cursor = "pointer";
-    showTip(e, tip(n.point));
+    showTip(e, tip(n.point), true);  // the names are on the right
   });
   area.addEventListener("mouseleave", leave);
   area.addEventListener("click", (e) => { const n = nearest(e); if (n) pick(n.tool); });
@@ -801,6 +826,7 @@ function viewTask() {
       .map((t) => h("option", {value: t.id, selected: t.id === hl}, t.label)));
   const lines = d3.groups(scaleData, (d) => d.tool).map(([, ps]) => ps);
   const pick = (tool) => { state.hl = tool; render(); };
+  const names = new Map();
   const scaling = id === "t00_one" || !scaleData.length ? null : Plot.plot({
     width: figureWidth(960), height: 560, marginLeft: 60, marginRight: narrow() ? 150 : 175, marginTop: 50, marginBottom: 40,
     style: {fontSize: "14px", background: "transparent"},
@@ -811,8 +837,8 @@ function viewTask() {
       Plot.line(scaleData.filter((d) => d.tool !== hl), {x: "size", y: "v", z: "tool", stroke: css("--faint"), strokeWidth: 0.9}),
       Plot.line(scaleData.filter((d) => d.tool === hl), {x: "size", y: "v", stroke: css("--text"), strokeWidth: 2}),
       Plot.dot(scaleData.filter((d) => d.tool === hl), {x: "size", y: "v", fill: css("--text"), r: 3.5, stroke: css("--paper"), strokeWidth: 1.5}),
-      endLabels(lines, hl, pick),
-      pickLine(lines, pick, (d) => [h("div", {class: "k"}, d.label), h("div", {}, `${m.fmt(d.v)} at ${fmtRows(d.size)} rows`)]),
+      endLabels(lines, hl, pick, names),
+      pickLine(lines, pick, (d) => [h("div", {class: "k"}, d.label), h("div", {}, `${m.fmt(d.v)} at ${fmtRows(d.size)} rows`)], names),
     ],
   });
 
