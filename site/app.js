@@ -874,10 +874,14 @@ function viewTool() {
       .map((r) => ({task: r.k.short, multi: r.a.median, single: r.b.median}));
     if (rows.length) {
       const lo = d3.min(rows, (r) => Math.min(r.multi, r.single)), hi = d3.max(rows, (r) => Math.max(r.multi, r.single));
+      const left = narrow() ? 142 : 160;
       threads = h("div", {class: "card"}, h("h2", {}, "Default threads vs one thread"),
-        h("div", {class: "aside"}, h("div", {class: "notes-col"}, h("p", {class: "note"}, `Wall time at ${fmtRows(state.size)} rows (whatever the metric), on a log scale. Filled: default threads. Open: pinned to one CPU, with the tool's own thread setting.`)),
-        h("figure", {class: "plot"}, Plot.plot({
-          width: figureWidth(960), height: 50 + 22 * rows.length, marginLeft: narrow() ? 130 : 160, marginRight: 30, marginBottom: 40,
+        h("div", {class: "aside"}, h("div", {class: "notes-col"}, h("p", {class: "note"}, `Wall time at ${fmtRows(state.size)} rows (whatever the metric), on a log scale. One thread: pinned to one CPU, with the tool's own thread setting at 1.`)),
+        h("figure", {class: "plot"},
+          h("div", {class: "legend", style: `margin-left:${left}px`},
+            h("span", {}, h("i", {class: "dot"}), "Default threads"), h("span", {}, h("i", {class: "dot open"}), "One thread")),
+          Plot.plot({
+          width: figureWidth(960), height: 40 + 22 * rows.length, marginTop: 0, marginLeft: left, marginRight: 30, marginBottom: 40,
           style: {fontSize: "14px", background: "transparent"},
           x: {type: "log", label: null, axis: null},
           y: {domain: rows.map((r) => r.task), label: null, tickSize: 0},
