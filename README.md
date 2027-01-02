@@ -1,6 +1,7 @@
 # csv-cli-bench
 
-A reproducible benchmark of command-line tools that work on CSV files.
+A reproducible benchmark of command-line tools that work on CSV files,
+by [Jeroen Janssens](https://jeroenjanssens.com).
 
 <!-- summary:start -->
 34 tools, 32 tasks, from 100 to 100M rows. Every answer is validated before it is timed.
@@ -22,3 +23,6 @@ just all     # everything, up to 100M rows
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) explains the other commands, the output and how to add a tool.
+
+The code has the [MIT license](LICENSE). The results (`results/`, `site/data.json`, `site/runs/` and
+`report/figures/`) are available under [CC BY 4.0](LICENSE-DATA).
