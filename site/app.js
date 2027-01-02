@@ -607,7 +607,7 @@ function viewOverview() {
     h("header", {class: "title"}, h("h1", {}, "Command-line tools for CSV, benchmarked"),
     h("p", {class: "byline"}, h("a", {href: "https://jeroenjanssens.com", rel: "author"}, "Jeroen Janssens"), ", ",
       h("span", {title: "Date of the latest measurements"}, D.text.date)),
-    h("p", {class: "lede"}, richText(D.text.summary), ` Showing ${m.term} at ${fmtRows(state.size)} rows, `,
+    h("p", {class: "lede"}, richText(D.text.summary), ` Currently showing ${m.term} at ${fmtRows(state.size)} rows, `,
       state.mode === "multi" ? "default threads. " : "one thread. ",
       `Use the filters above to choose another ${INDEX.runs.length > 1 ? "machine, " : ""}number of rows, thread setting or metric, or to show only some of the tools.`)),
     h("div", {class: "card"},
